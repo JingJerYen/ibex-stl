@@ -1,0 +1,426 @@
+// Copyright ibex-stl contributors.
+// Licensed under the Apache License, Version 2.0, see LICENSE for details.
+// SPDX-License-Identifier: Apache-2.0
+
+// Simulation driver for stl_tb: clock, reset, the control block the program
+// talks to, and stuck-at fault injection.
+//
+// A fault is a single bit of one signal held at 0 or 1. The signal has to be
+// marked `forceable` when the model is verilated (a .vlt file does that); the
+// bit is then forced through VPI, with vpi_put_value and vpiForceFlag.
+//
+// Every line this program prints about the run starts with "STL " followed by
+// an event name and key=value fields, so one parser can read any run.
+
+#include "Vstl_tb.h"
+#include "verilated.h"
+#include "verilated_vpi.h"
+
+#include <chrono>
+#include <cinttypes>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+
+// Control block registers, as offsets from its base address.
+constexpr uint32_t kRegCharOut = 0x00;    // low byte is printed
+constexpr uint32_t kRegSimCtrl = 0x08;    // bit 0: stop the simulation
+constexpr uint32_t kRegSignature = 0x10;  // the program's result word
+constexpr uint32_t kRegStatus = 0x14;     // one of the kStatus* values
+constexpr uint32_t kRegTestId = 0x18;     // the test the next result belongs to
+constexpr uint32_t kRegTestSig = 0x1c;    // signature of that test
+
+constexpr uint32_t kStatusInjectStart = 1;  // "inject the fault now"
+constexpr uint32_t kStatusPass = 2;         // self-check passed
+constexpr uint32_t kStatusFail = 3;         // self-check found a mismatch
+constexpr uint32_t kStatusTrap = 4;         // unexpected trap; signature holds mcause
+
+struct Options {
+    std::string signal;       // hierarchical name below the testbench top
+    int bit = 0;
+    int stuck = 1;
+    int64_t inject_cycle = -1;  // <0: when the program asks for it
+    int64_t release_cycle = -1;
+    uint64_t max_cycles = 10'000'000;
+    std::string obs_out;  // write the per-cycle output hash here
+    std::string obs_ref;  // compare the per-cycle output hash against this
+    bool quiet = false;
+    bool help = false;
+};
+
+[[noreturn]] void usage(int rc) {
+    std::fputs(
+        "usage: Vstl_tb +vmem=FILE [options]\n"
+        "\n"
+        "  --inject-signal NAME   signal to force, e.g. u_top.u_ibex_core.pc_id\n"
+        "  --inject-bit N         bit of that signal (default 0)\n"
+        "  --inject-type 0|1      stuck-at-0 or stuck-at-1 (default 1)\n"
+        "  --inject-cycle N       inject at this cycle; 0 = before the first one.\n"
+        "                         Default: when the program writes INJECT_START\n"
+        "  --release-cycle N      release the fault again at this cycle\n"
+        "  --max-cycles N         give up after this many cycles (default 10000000)\n"
+        "  --obs-out FILE         record the core's outputs, one hash per cycle\n"
+        "  --obs-ref FILE         compare the core's outputs against a recording\n"
+        "  --quiet                do not print the program's character output\n",
+        rc ? stderr : stdout);
+    std::exit(rc);
+}
+
+const char* need_value(int& i, int argc, char** argv) {
+    if (i + 1 >= argc) {
+        std::fprintf(stderr, "error: %s needs a value\n", argv[i]);
+        usage(2);
+    }
+    return argv[++i];
+}
+
+int64_t need_int(int& i, int argc, char** argv) {
+    const char* opt = argv[i];
+    const char* text = need_value(i, argc, argv);
+    char* end = nullptr;
+    const long long v = std::strtoll(text, &end, 0);
+    if (end == text || *end != '\0') {
+        std::fprintf(stderr, "error: %s expects an integer, got '%s'\n", opt, text);
+        usage(2);
+    }
+    return v;
+}
+
+Options parse(int argc, char** argv) {
+    Options o;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--inject-signal") o.signal = need_value(i, argc, argv);
+        else if (a == "--inject-bit") o.bit = int(need_int(i, argc, argv));
+        else if (a == "--inject-type") o.stuck = int(need_int(i, argc, argv));
+        else if (a == "--inject-cycle") o.inject_cycle = need_int(i, argc, argv);
+        else if (a == "--release-cycle") o.release_cycle = need_int(i, argc, argv);
+        else if (a == "--max-cycles") o.max_cycles = uint64_t(need_int(i, argc, argv));
+        else if (a == "--obs-out") o.obs_out = need_value(i, argc, argv);
+        else if (a == "--obs-ref") o.obs_ref = need_value(i, argc, argv);
+        else if (a == "--quiet") o.quiet = true;
+        else if (a == "-h" || a == "--help") o.help = true;
+        else if (a[0] != '+') {
+            std::fprintf(stderr, "error: unknown option %s\n", a.c_str());
+            usage(2);
+        }
+    }
+    return o;
+}
+
+// State the control block's DPI function shares with the main loop.
+struct Run {
+    uint64_t cycle = 0;
+    bool quiet = false;
+    bool stop = false;
+    bool inject_now = false;
+    bool have_signature = false;
+    uint32_t signature = 0;
+    uint32_t status = 0;
+    uint32_t test_id = 0;
+} g_run;
+
+// FNV-1a over the bytes of one value.
+inline void mix(uint64_t& h, uint64_t v, int bytes) {
+    for (int i = 0; i < bytes; ++i) {
+        h ^= (v >> (8 * i)) & 0xff;
+        h *= 0x100000001b3ULL;
+    }
+}
+
+// One cycle of the core's outputs. Address, data and strobes count only while
+// their request is up: with no request nothing outside the core reads them.
+inline uint64_t observe(const Vstl_tb& top) {
+    uint64_t h = 0xcbf29ce484222325ULL;
+    mix(h, top.obs_instr_req_o, 1);
+    if (top.obs_instr_req_o) mix(h, top.obs_instr_addr_o, 4);
+    mix(h, top.obs_data_req_o, 1);
+    if (top.obs_data_req_o) {
+        mix(h, top.obs_data_we_o, 1);
+        mix(h, top.obs_data_be_o, 1);
+        mix(h, top.obs_data_addr_o, 4);
+        if (top.obs_data_we_o) mix(h, top.obs_data_wdata_o, 4);
+    }
+    mix(h, (top.obs_core_sleep_o << 0) | (top.obs_alert_minor_o << 1)
+               | (top.obs_alert_major_internal_o << 2) | (top.obs_alert_major_bus_o << 3)
+               | (top.obs_double_fault_seen_o << 4), 1);
+    return h;
+}
+
+// An integer property that VPI hands out as a constant object (a range bound).
+bool const_of(PLI_INT32 what, vpiHandle obj, int& out) {
+    vpiHandle c = vpi_handle(what, obj);
+    if (!c) return false;
+    s_vpi_value v;
+    v.format = vpiIntVal;
+    vpi_get_value(c, &v);
+    out = v.value.integer;
+    return true;
+}
+
+// The handle of one bit of a signal, or null (with a message) if the signal
+// does not exist, is not forceable, or the bit is out of range.
+//
+// `bit` counts from 0 at the least significant end of the signal as a flat
+// vector. VPI wants an index per packed dimension, as declared, so [35:4],
+// [0:31] and [2:0][31:0] need translating: in every dimension the right bound
+// is the least significant end.
+vpiHandle find_bit(const std::string& signal, int bit, vpiHandle& var, std::string& why) {
+    const std::string path = "TOP.stl_tb." + signal;
+    var = vpi_handle_by_name(const_cast<PLI_BYTE8*>(path.c_str()), nullptr);
+    if (!var) {
+        why = "no such signal, or it is not marked forceable";
+        return nullptr;
+    }
+    int size = vpi_get(vpiSize, var);
+    if (bit < 0 || bit >= size) {
+        why = "bit out of range (size " + std::to_string(size) + ")";
+        return nullptr;
+    }
+    vpiHandle h = var;
+    while (size > 1) {
+        int left = 0;
+        int right = 0;
+        if (!const_of(vpiLeftRange, h, left) || !const_of(vpiRightRange, h, right)) {
+            why = "signal has no range";
+            return nullptr;
+        }
+        const int count = (left >= right ? left - right : right - left) + 1;
+        const int elem = size / count;  // bits in one element of this dimension
+        const int at = bit / elem;
+        h = vpi_handle_by_index(h, left >= right ? right + at : right - at);
+        if (!h) {
+            why = "VPI cannot select the bit";
+            return nullptr;
+        }
+        bit %= elem;
+        size = elem;
+    }
+    return h;
+}
+
+// The force-enable mask Verilator keeps next to a forceable signal `x` is the
+// variable `x__VforceEn` (for an array element `x[3]`, `x__VforceEn[3]`).
+vpiHandle force_enable_of(const std::string& signal) {
+    size_t cut = signal.size();
+    while (cut > 0 && signal[cut - 1] == ']') cut = signal.rfind('[', cut - 1);
+    const std::string path
+        = "TOP.stl_tb." + signal.substr(0, cut) + "__VforceEn" + signal.substr(cut);
+    return vpi_handle_by_name(const_cast<PLI_BYTE8*>(path.c_str()), nullptr);
+}
+
+// True if exactly bit `bit` of the mask is set, counted flat from the least
+// significant end.
+bool only_bit_set(vpiHandle mask, int bit) {
+    if (!mask) return false;
+    s_vpi_value v;
+    v.format = vpiVectorVal;
+    vpi_get_value(mask, &v);
+    if (!v.value.vector) return false;
+    const int words = (vpi_get(vpiSize, mask) + 31) / 32;
+    for (int w = 0; w < words; ++w) {
+        const uint32_t want = w == bit / 32 ? uint32_t{1} << (bit % 32) : 0;
+        if (uint32_t(v.value.vector[w].aval) != want) return false;
+    }
+    return true;
+}
+
+// Bit `bit` of a signal's current value, counted flat from the least
+// significant end; -1 if it cannot be read.
+int read_bit(vpiHandle var, int bit) {
+    s_vpi_value v;
+    v.format = vpiVectorVal;
+    vpi_get_value(var, &v);
+    if (!v.value.vector) return -1;
+    return (v.value.vector[bit / 32].aval >> (bit % 32)) & 1;
+}
+
+bool put(vpiHandle h, int value, PLI_INT32 flag) {
+    s_vpi_value v;
+    v.format = vpiIntVal;
+    v.value.integer = value;
+    vpi_put_value(h, &v, nullptr, flag);
+    s_vpi_error_info err;
+    return vpi_chk_error(&err) == 0;
+}
+
+std::vector<uint64_t> read_obs(const std::string& path) {
+    std::vector<uint64_t> v;
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) {
+        std::fprintf(stderr, "error: cannot read %s\n", path.c_str());
+        std::exit(2);
+    }
+    uint64_t x;
+    while (std::fread(&x, sizeof x, 1, f) == 1) v.push_back(x);
+    std::fclose(f);
+    return v;
+}
+
+}  // namespace
+
+// Every write the program makes to the control block arrives here.
+extern "C" void stl_mmio_write(unsigned int offset, unsigned int wdata) {
+    switch (offset) {
+        case kRegCharOut:
+            if (!g_run.quiet) std::fputc(int(wdata & 0xff), stdout);
+            break;
+        case kRegSimCtrl:
+            if (wdata & 1) g_run.stop = true;
+            break;
+        case kRegSignature:
+            g_run.signature = wdata;
+            g_run.have_signature = true;
+            break;
+        case kRegTestId:
+            g_run.test_id = wdata;
+            break;
+        case kRegTestSig:
+            std::printf("STL SIG cycle=%" PRIu64 " test=%u value=0x%08x\n", g_run.cycle,
+                        g_run.test_id, wdata);
+            break;
+        case kRegStatus:
+            if (wdata == kStatusInjectStart) {
+                g_run.inject_now = true;
+            } else {
+                g_run.status = wdata;
+                g_run.stop = true;
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+int main(int argc, char** argv) {
+    const Options opt = parse(argc, argv);
+    if (opt.help) usage(0);
+    g_run.quiet = opt.quiet;
+
+    const std::unique_ptr<VerilatedContext> ctx{new VerilatedContext};
+    ctx->commandArgs(argc, argv);
+    const std::unique_ptr<Vstl_tb> top{new Vstl_tb{ctx.get(), "TOP"}};
+
+    // Settle the model before anything is forced: the first eval initialises
+    // the bookkeeping Verilator uses to notice that a force has changed.
+    top->clk_i = 0;
+    top->rst_ni = 0;
+    top->eval();
+
+    const bool want_inject = !opt.signal.empty();
+    vpiHandle target = nullptr;
+    vpiHandle target_var = nullptr;
+    if (want_inject) {
+        std::string why;
+        target = find_bit(opt.signal, opt.bit, target_var, why);
+        if (!target || (opt.stuck != 0 && opt.stuck != 1)) {
+            std::printf("STL ABORT cycle=0 signal=%s bit=%d reason=\"%s\"\n", opt.signal.c_str(),
+                        opt.bit, target ? "inject-type must be 0 or 1" : why.c_str());
+            return 2;
+        }
+        std::printf("STL ARMED cycle=0 signal=%s bit=%d sa=%d\n", opt.signal.c_str(), opt.bit,
+                    opt.stuck);
+    }
+
+    std::vector<uint64_t> ref;
+    if (!opt.obs_ref.empty()) ref = read_obs(opt.obs_ref);
+    FILE* obs_out = nullptr;
+    if (!opt.obs_out.empty() && !(obs_out = std::fopen(opt.obs_out.c_str(), "wb"))) {
+        std::fprintf(stderr, "error: cannot write %s\n", opt.obs_out.c_str());
+        return 2;
+    }
+
+    constexpr uint64_t kResetCycles = 4;
+    bool injected = false;
+    bool released = false;
+    uint64_t obs_hash = 0xcbf29ce484222325ULL; // some initial
+    int64_t diverged_at = -1;
+    bool timeout = false;
+
+    const auto t0 = std::chrono::steady_clock::now();
+    while (!g_run.stop && !ctx->gotFinish()) {
+        if (g_run.cycle >= opt.max_cycles) {
+            timeout = true;
+            break;
+        }
+        // Clock low. Inputs and forces change here, between the edges.
+        top->clk_i = 0;
+        top->rst_ni = g_run.cycle >= kResetCycles;
+        top->eval();
+
+        // An explicit --inject-cycle overrides the program's own request.
+        const bool due = opt.inject_cycle >= 0 ? g_run.cycle >= uint64_t(opt.inject_cycle)
+                                               : g_run.inject_now;
+        if (want_inject && !injected && due) {
+            if (!put(target, opt.stuck, vpiForceFlag)) {
+                std::printf("STL ABORT cycle=%" PRIu64 " reason=\"vpi force failed\"\n",
+                            g_run.cycle);
+                return 2;
+            }
+            top->eval();
+            // Exactly this bit must now be forced, and read back at its stuck
+            // value; anything else means the wrong thing was forced, or nothing.
+            if (!only_bit_set(force_enable_of(opt.signal), opt.bit)
+                || read_bit(target_var, opt.bit) != opt.stuck) {
+                std::printf("STL ABORT cycle=%" PRIu64 " signal=%s bit=%d "
+                            "reason=\"forced bit does not read back\"\n",
+                            g_run.cycle, opt.signal.c_str(), opt.bit);
+                return 2;
+            }
+            injected = true;
+            std::printf("STL INJECT cycle=%" PRIu64 " signal=%s bit=%d sa=%d\n", g_run.cycle,
+                        opt.signal.c_str(), opt.bit, opt.stuck);
+        }
+        if (injected && !released && opt.release_cycle >= 0
+            && g_run.cycle >= uint64_t(opt.release_cycle)) {
+            put(target, 0, vpiReleaseFlag);
+            top->eval();
+            released = true;
+            std::printf("STL RELEASE cycle=%" PRIu64 "\n", g_run.cycle);
+        }
+
+        // What the core drives during this cycle.
+        const uint64_t o = observe(*top);
+        mix(obs_hash, o, 8);
+        if (obs_out) std::fwrite(&o, sizeof o, 1, obs_out);
+        if (!ref.empty() && diverged_at < 0
+            && (g_run.cycle >= ref.size() || ref[g_run.cycle] != o)) {
+            diverged_at = int64_t(g_run.cycle);
+        }
+
+        top->clk_i = 1;
+        top->eval();
+        ++g_run.cycle;
+    }
+    const double secs
+        = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+
+    top->final();
+    if (obs_out) std::fclose(obs_out);
+    if (!g_run.quiet) std::fflush(stdout);
+
+    const char* result = timeout ? "TIMEOUT"
+                         : g_run.status == kStatusPass ? "PASS"
+                         : g_run.status == kStatusFail ? "FAIL"
+                         : g_run.status == kStatusTrap ? "TRAP"
+                         : "STOPPED";
+    std::printf("STL END cycle=%" PRIu64 " result=%s", g_run.cycle, result);
+    if (g_run.status == kStatusTrap) std::printf(" mcause=0x%08x", g_run.signature);
+    else if (g_run.have_signature) std::printf(" signature=0x%08x", g_run.signature);
+    std::printf(" obs_hash=0x%016" PRIx64, obs_hash);
+    if (!ref.empty()) {
+        if (diverged_at < 0 && g_run.cycle != ref.size()) diverged_at = int64_t(g_run.cycle);
+        if (diverged_at < 0) std::printf(" obs=same");
+        else std::printf(" obs=differs obs_first_diff=%" PRId64, diverged_at);
+    }
+    std::printf("\n");
+    std::printf("STL PERF cycles=%" PRIu64 " seconds=%.3f khz=%.1f\n", g_run.cycle, secs,
+                secs > 0 ? double(g_run.cycle) / secs / 1000.0 : 0.0);
+    return 0;
+}
