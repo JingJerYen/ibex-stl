@@ -106,8 +106,9 @@ sims:
 campaign:
 	$(STLFLOW) run $(BUILD)/sw/$(CAMPAIGN)/$(CAMPAIGN).vmem --name $(CAMPAIGN) $(RUN_FLAGS)
 
+# One row per fault as well: make report REPORT_FLAGS="--csv faults.csv"
 report:
-	$(STLFLOW) report --name $(CAMPAIGN)
+	$(STLFLOW) report --name $(CAMPAIGN) $(REPORT_FLAGS)
 
 .PHONY: FORCE clean
 FORCE:

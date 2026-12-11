@@ -47,7 +47,7 @@ struct Options {
     std::fputs(
         "usage: Vstl_tb +vmem=FILE [options]\n"
         "\n"
-        "  --inject-signal NAME   signal to force, e.g. u_top.u_ibex_core.pc_id\n"
+        "  --inject-signal NAME   signal to force, e.g. u_core.u_top.u_ibex_core.pc_id\n"
         "  --inject-bit N         bit of that signal (default 0)\n"
         "  --inject-type 0|1      stuck-at-0 or stuck-at-1 (default 1)\n"
         "  --inject-cycle N       inject at this cycle; 0 = before the first one.\n"

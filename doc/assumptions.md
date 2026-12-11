@@ -1,0 +1,66 @@
+# Assumptions of use, and limits
+
+## Assumptions of use
+
+The testbench stands in for the system the core is used in. What the library
+and the coverage figures rely on it for is an assumption about that system.
+
+### A watchdog outside the core
+
+The system takes anything but a correct pass, at the expected time, for a
+failure.
+
+The software that reports the result runs on the core under test. A fault can
+keep a test from returning, garble the report, or make the caller leave out a
+test and report a pass early. No check made by that software can rule this out,
+because the fault can hit the check as well: a comparison that ends in a branch
+is of no use when the branch does not work.
+
+The coverage figures count two outcomes as detected on this assumption: a run
+that gives no result in time (`hang`), and one that ends without a result the
+testbench can read (`abnormal`). A pass that arrives early is not counted; it
+is among the `observed` faults. How early a pass a watchdog rejects depends on
+how tight its window is, and that is the system's choice.
+
+### A trap handler
+
+A trap during a test is a failure, and the handler reports it. No test takes a
+trap on purpose.
+
+Most traps in a campaign are bus errors, raised because the fault made the core
+access an address the testbench does not answer. A system with another memory
+map sees other traps; see [report.md](report.md#the-outcomes).
+
+### The caller
+
+- Machine mode, with interrupts off while a test runs. `stl_regfile` uses every
+  register, the stack pointer included.
+- The caller checks the flow counter, as `stl_run()` does.
+- The core is reset once before the library runs.
+
+### The core's configuration and inputs
+
+- The configuration is the one in `tb/stl_core.sv` (Ibex `small`).
+- The inputs tied to a constant there never change. The fault analysis takes
+  them as constants. Every other input, the interrupts and the debug request
+  among them, may do anything.
+- Only the outputs that `tb/stl_core.sv` brings out are watched by the system.
+  A fault whose effect reaches none of them is taken to have no effect.
+
+## Limits
+
+- **RTL, not gates.** A fault is a bit of an RTL signal. The fault list and the
+  coverage are not comparable with figures from a synthesized netlist.
+- **Two-state simulation, assertions off.** A fault drives the design into
+  states its assertions rule out, and they would stop the simulation.
+- **The bus never makes the core wait.** The testbench grants every request at
+  once and answers in the next cycle. The logic that handles a late grant or a
+  late answer is not exercised, so its faults cannot be detected here.
+- **No interrupts and no debug request** are raised by the testbench.
+- **The fault analysis is conservative**, so faults without effect remain among
+  the undetected ones. In particular it cannot judge a bit that the netlist
+  ties straight to a constant when that bit is held at the other value.
+- **A blind spot of the analysis.** A procedural block that calls a function
+  which reads a variable of the module is not seen as reading that variable;
+  see `readback` in `flow/stlflow/enumerate.py`. Injecting the waived faults
+  all the same is what guards this case.

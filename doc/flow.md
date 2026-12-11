@@ -1,0 +1,181 @@
+# The fault-injection flow
+
+How a campaign is put together: the testbench, the fault list, the simulators,
+the runs, and the analysis that takes out faults without effect. How to read
+the result is in [report.md](report.md).
+
+| step | command | does | writes to `$BUILD` |
+| --- | --- | --- | --- |
+| fault list | `make faults` | lists the fault sites, cuts them into chunks | `faults/` |
+| analysis | `make waive` | finds the faults without effect (optional) | `faults/waive.csv`, `analysis/` |
+| simulators | `make sims` | one fault-free, one per chunk | `sim/` |
+| program | `make golden` | builds the library, runs it fault-free | `sw/stl/` |
+| campaign | `make campaign` | one run per fault | `campaign/stl/results.db` |
+| report | `make report` | the tables | |
+
+`stl.toml` configures the flow; `flow/stlflow` is the code, one module per step.
+
+## The testbench
+
+`tb/stl_core.sv` is the core alone: one `ibex_top` in the `small`
+configuration, with the inputs that are taken to be static tied off. Both the
+simulators and the analysis read this file, so what it fixes is the same for
+both.
+
+`tb/stl_tb.sv` puts a memory and a control block around it:
+
+| address | |
+| --- | --- |
+| `0x0002_0000` - `0x0002_0fff` | control block |
+| `0x0010_0000` - `0x001f_ffff` | RAM, 1 MiB, loaded from the `+vmem=` file |
+| anywhere else | bus error |
+
+A request is granted in the cycle it is made and answered in the next one. The
+interrupts and the debug request are held at 0.
+
+`tb/main.cpp` drives clock and reset, injects the fault, and receives every
+write to the control block.
+
+### The control block
+
+The program reports through it. The registers and values are defined once, in
+`sw/common/stl_regs.h`, for the programs and for `main.cpp`.
+
+| offset | register | a write |
+| --- | --- | --- |
+| `0x00` | `CHAR_OUT` | prints the low byte |
+| `0x08` | `SIM_CTRL` | bit 0 stops the simulation |
+| `0x10` | `SIGNATURE` | sets the program's result word |
+| `0x14` | `STATUS` | see below |
+| `0x18` | `TEST_ID` | names the test the next result belongs to |
+| `0x1c` | `TEST_SIG` | logs what that test returned |
+
+| `STATUS` value | means |
+| --- | --- |
+| `"INJT"` | the fault may be injected from here on |
+| `"PASS"` | passed; ends the run |
+| `"FAIL"` | failed; ends the run |
+| `"TRAP"` | unexpected trap, `SIGNATURE` holds `mcause`; ends the run |
+
+The values are ASCII words, any two of which differ in at least 8 bits. The
+program writes them on the core that has the fault, and a stuck bit in the
+register that holds the word, or on the way to the bus, changes one bit of it.
+`main.cpp` therefore takes a word that is one bit away from a value to be that
+value. Any other word ends the run as `BADSTATUS`.
+
+### What a run prints
+
+Every line about the run starts with `STL`, an event and `key=value` fields:
+
+```
+STL ARMED cycle=0 signal=... bit=0 sa=0
+STL INJECT cycle=176 signal=... bit=0 sa=0
+STL SIG cycle=3176 test=1 value=0xa24fcfec
+STL END cycle=3188 result=FAIL test=1 signature=0xa24fcfec obs_hash=0x... obs=differs obs_first_diff=3176
+```
+
+`result` is `PASS`, `FAIL`, `TRAP`, `TIMEOUT` (the cycle limit was reached),
+`BADSTATUS`, or `STOPPED` (the simulation was stopped without a status).
+`Vstl_tb --help` lists the options.
+
+### The outputs of the core
+
+Every cycle `main.cpp` folds the outputs of `stl_core` into a hash: the two bus
+requests, with address, strobes and write data while they are valid, and the
+status outputs (sleep, alerts, double fault). With `--obs-out` the hashes are
+written to a file, with `--obs-ref` they are compared with one, and the first
+cycle that differs is reported. This is the comparison a lockstep core makes,
+used here to tell whether a fault reached the boundary of the core, whatever
+the program concluded.
+
+## The fault list
+
+A fault is one bit of one RTL signal held at 0 or 1, from the moment the
+program writes `"INJT"` until the end of the run.
+
+`make faults` elaborates the design with pyslang and lists every net and
+variable below the instance `scope` in `stl.toml`, with every element of an
+unpacked array as a signal of its own. A signal of width w stands for 2w
+faults. Generate branches the configuration does not select contribute nothing.
+
+Signals matching `exclude` are left out, and each fault is put under the first
+`[[faults.unit]]` whose prefix matches its path: the unit it is reported under.
+
+## The simulators
+
+A signal can only be forced if Verilator was told so when the model was built,
+with `forceable` in a `.vlt` file, and every such signal makes the model
+slower: with all of them forceable the model is about a thousand times slower
+than with none. The signals are therefore cut into chunks of `chunk_signals`
+(50) variables, and each chunk becomes a simulator of its own. A module's
+variable is forceable in all instances of the module or in none, so the
+instances stay together; an array counts once.
+
+`make sims` builds them all, and a fault-free one called `golden`.
+
+## A campaign
+
+`make campaign` does three things.
+
+1. **The fault-free run.** The program is run on `golden`. It has to pass. Its
+   length sets the cycle limit for the faulty runs, `hang_factor` times as
+   long, and the hashes of its outputs are kept as the reference.
+2. **A check of every simulator.** Each chunk's simulator runs the program
+   without a fault and must behave exactly like `golden`: same result, same
+   length, same outputs in every cycle. One that does not is not used.
+3. **One run per fault**, on the simulator of its chunk. The fault is forced
+   through VPI and read back to make sure it took.
+
+Results go into the database as they come in. A campaign that was interrupted
+continues where it stopped; `make campaign RUN_FLAGS=--fresh` starts over, which
+is needed after the program or the fault list has changed. Other flags
+(`PYTHONPATH=flow python3 -m stlflow run --help`) limit a run to some chunks or to a number of
+faults per chunk, for a quick look.
+
+How a run is classified is in [report.md](report.md#the-outcomes).
+
+## Faults without effect
+
+Many faults cannot be detected by any program, because they change nothing
+that leaves the core: the logic of a feature the configuration switches off, a
+bit that never changes held at the value it has anyway. Counting them as
+undetected says nothing about the library.
+
+`make waive` finds such faults without simulation. It synthesises
+`tb/stl_core.sv` to a gate netlist with Yosys and gives a fault one of these
+reasons, or none:
+
+| reason | meaning |
+| --- | --- |
+| `CONST0`, `CONST1` | the bit always has this value, so holding it there changes nothing |
+| `UNOBSERVABLE` | nothing the bit can change ever reaches an output of `stl_core` |
+
+- A bit is constant if it comes out as 0 or 1 whatever the inputs of `stl_core`
+  do. For flops this is an induction over the reset values.
+- A bit is observable if a walk back from the outputs reaches it. The walk
+  stops where no difference can pass, such as the input a multiplexer with a
+  constant select does not take.
+
+`flow/stlflow/waive.py` describes both in full. The analysis only waives what
+it can show; in doubt a fault is kept.
+
+Waiving changes the report and nothing else. The waived faults are injected
+like any other, as a check on the analysis: each must pass with no output of
+the core differing in any cycle. One that does anything else is reported as an
+error.
+
+## Programs
+
+`make sw PROG=<name>` builds `sw/<name>/` with the start-up code in
+`sw/common/` into `$BUILD/sw/<name>/`:
+
+```
+sources -> gcc -> .elf -> objcopy -> .bin -> scripts/bin2vmem.py -> .vmem
+```
+
+The `.vmem` file is what `$readmemh` loads into the RAM: one 32-bit word per
+line. It carries no addresses, so a program is linked to start at the bottom of
+the RAM. `.dis` is the disassembly.
+
+`sw/smoke/` is a small C program for trying the testbench; `sw/stl/` is the
+library.

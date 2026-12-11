@@ -1,0 +1,273 @@
+# Reading the report
+
+`make report` prints what a campaign found. This page explains the tables, what
+each outcome says about the library, and how to dig further.
+
+The figures used as examples are from the library as it is now, with two tests
+(register file, ALU). They are here to show how to read a report, not as a
+result to quote.
+
+## Getting it
+
+```sh
+make report                                   # the tables
+make report REPORT_FLAGS="--csv faults.csv"   # and one row per fault
+```
+
+Everything the report prints comes from one SQLite file,
+`$BUILD/campaign/stl/results.db`. The queries further down run on it directly:
+
+```sh
+sqlite3 -header -column ../ibex-build/campaign/stl/results.db
+```
+
+| table | holds |
+| --- | --- |
+| `fault` | one row per fault: `signal`, `bit`, `sa` (0 or 1), `unit`, `module`, `chunk` |
+| `result` | what happened to it: `outcome`, `end_result`, `end_cycle`, `value`, `test`, `obs_differs`, `obs_first_diff`, `detail` |
+| `waive` | the faults the analysis found to have no effect, with the `reason` |
+| `program` | the fault-free run: its length and the cycle limit |
+
+## The two tables
+
+```
+unit          faults  waived    kept      sig     trap     hang abnormal observed   silent
+fetch           4708     791    3917      108      668     1396      163       36     1546
+...
+total          51224   11927   39297     6004     3012     4267      523      226    25265
+```
+
+`faults` is every fault of the unit, `waived` the ones the analysis showed to
+have no effect (see [flow.md](flow.md#faults-without-effect)), `kept` the rest.
+The six columns after that add up to `kept`: each fault that is not waived has
+exactly one outcome.
+
+```
+                  -------- all faults --------        ------ without waived ------
+unit               sig   +trap   +hang    +abn         sig   +trap   +hang    +abn
+total            11.72   17.60   25.93   26.95       15.28   22.94   33.80   35.13
+```
+
+Coverage, in percent. The columns add up from left to right: `+trap` is
+signature and trap together, and `+abn` is everything that counts as detected.
+It is given over all faults and over the faults that are not waived. The second
+is the figure to compare between versions of the library; the first shows how
+much the analysis contributes to it.
+
+## The outcomes
+
+A run ends in one of four ways that count as detected, or it passes.
+
+| column | outcome in the database | decided by |
+| --- | --- | --- |
+| `sig` | `detected_signature` | the program reported a failure |
+| `trap` | `detected_trap` | the program took a trap, and its handler reported it |
+| `hang` | `detected_hang` | no result within the cycle limit |
+| `abnormal` | `abnormal_end` | the run ended without a result the testbench can read |
+| `observed` | `undetected_observed` | the program reported a pass, and the core's outputs differed from the fault-free run in some cycle |
+| `silent` | `undetected_silent` | the program reported a pass, and the core's outputs were the same in every cycle |
+
+The mechanisms are kept apart because they do not rest on the same thing.
+
+**sig** is the library's own doing. A test returned something other than
+`STL_PASS`: its signature differed, or the flow counter showed that it did not
+run as a whole. A test compares once, when it ends, so a fault that shows early
+in a long test is reported late. A few runs in this column reported a failure
+for another reason: the fault sent the program down the failure path, or `main`
+returned without a result and the start-up code reported for it.
+
+**trap** needs a handler that reports the trap, which the start-up code here
+has: no test takes a trap on purpose, so any trap is taken for a failure. Look
+at the causes before relying on this column:
+
+```sql
+SELECT value AS mcause, COUNT(*) FROM result
+WHERE outcome = 'detected_trap' GROUP BY 1 ORDER BY 2 DESC;
+```
+
+Causes 1, 5 and 7 are bus errors. They happen because the fault made the core
+access an address outside the testbench's RAM and control block. A system with
+more of its address space in use answers fewer stray accesses with an error, so
+this part of the column depends on the memory map. Cause 2, an illegal
+instruction, is decided inside the core.
+
+**hang** needs a watchdog outside the core. The testbench has none: a run is
+cut off at `hang_factor` (2 in `stl.toml`) times the length of the fault-free
+run. A run that takes longer than normal but ends within the limit is judged
+by what it reports.
+
+**abnormal** is a run that ended, but not with a readable result: the status
+word the program wrote is none of the known values, or the simulation was
+stopped without one. The software that reports the result runs on the core
+that has the fault, so the report can be hit as well. It counts as detected on
+the assumption that the system takes anything but a correct pass for a failure;
+see [assumptions.md](assumptions.md).
+
+## Noticed, and visible
+
+Two questions can be asked of every run, and the database holds the answer to
+both:
+
+- Was the fault **noticed**? That is the outcome.
+- Was it **visible**: did an output of the core differ from the fault-free run
+  in any cycle? That is `obs_differs`, and `obs_first_diff` is the first cycle
+  it did. The outputs are the two bus requests with their address, strobes and
+  write data, and the status outputs. The comparison is exact to the cycle.
+
+```sql
+SELECT outcome, SUM(obs_differs = 1) AS differs, SUM(obs_differs = 0) AS same
+FROM result GROUP BY outcome;
+```
+
+| | outputs differ | outputs the same |
+| --- | ---: | ---: |
+| noticed (`sig`, `trap`, `hang`, `abnormal`) | 13,806 | 0 |
+| passed | 226 (`observed`) | 37,192 (`silent`) |
+
+A fault that is noticed is always visible, because the report itself goes
+through the outputs: writing a failure instead of a pass, entering the trap
+handler and running past the end all change what the core does on the bus. That
+leaves three kinds of fault, and each says something different about the
+library.
+
+### silent: not exercised
+
+The program ran, reported a pass, and nothing outside the core was different.
+Either the program never used the logic the fault is in, or it did and the
+effect was lost inside the core, or the fault cannot have an effect at all and
+the analysis could not show it.
+
+This is where coverage is gained: add tests, instructions or operands that use
+the logic. Start with where the faults are:
+
+```sql
+SELECT f.module, COUNT(*) AS silent
+FROM result r JOIN fault f ON f.id = r.fault_id
+LEFT JOIN waive w ON w.fault_id = f.id
+WHERE r.outcome = 'undetected_silent' AND w.fault_id IS NULL
+GROUP BY f.module ORDER BY silent DESC;
+```
+
+A fault is silent with respect to the program that was run, no more. It says
+nothing about whether the fault is harmless in an application.
+
+### observed: exercised, but not checked
+
+The fault changed what the core does on its outputs, and the program still
+reported a pass. These are the faults to look at first: the effect is known to
+leave the core, and nothing caught it.
+
+```sql
+SELECT f.signal, f.bit, f.sa, r.end_cycle, r.obs_first_diff
+FROM result r JOIN fault f ON f.id = r.fault_id
+WHERE r.outcome = 'undetected_observed' ORDER BY f.signal, f.bit;
+```
+
+Compare `end_cycle` with the length of the fault-free run (the first line of
+the report):
+
+- **Same length.** A result went wrong, or arrived in another cycle, and was
+  not folded into a signature. The fix is in the test: fold in more of what it
+  computes. These are cheaper to gain than silent faults, since the logic is
+  already exercised. Some cannot be gained by software at all: an alert output
+  stuck at 1 is visible to the system, and to no instruction.
+- **Another length.** The fault changed the way through the program: a test was
+  left out, or the branch to the failure path was not taken, and a pass was
+  reported early. Software running on the faulty core cannot rule this out; it
+  is what the watchdog in [assumptions.md](assumptions.md) is for.
+
+### noticed: how late?
+
+Coverage does not say when a fault was noticed. `obs_first_diff` does: it is
+the first cycle the core put something wrong on its outputs, and `end_cycle` is
+when the run ended.
+
+```sql
+SELECT outcome,
+       SUM(end_cycle - obs_first_diff <= 20)               AS at_the_report,
+       SUM(end_cycle - obs_first_diff BETWEEN 21 AND 1000) AS within_1000,
+       SUM(end_cycle - obs_first_diff > 1000)              AS later
+FROM result
+WHERE outcome IN ('detected_signature', 'detected_trap', 'abnormal_end')
+GROUP BY outcome;
+```
+
+| | at the report | within 1,000 cycles | later |
+| --- | ---: | ---: | ---: |
+| `sig` | 3,462 | 225 | 2,317 |
+| `trap` | 1,094 | 973 | 945 |
+| `abnormal` | 248 | 152 | 123 |
+
+In the first column the only thing that differed was the report: the fault was
+caught before it showed anywhere else. In the last, the core had been putting
+out something wrong for more than 1,000 cycles. For `sig` that is mostly the
+price of comparing a signature once, at the end of a test.
+
+## The rest of the report
+
+```
+Detected faults by the test that was running
+test             sig     trap     hang abnormal
+1               5170     1108      695       35
+2                471      126       76        5
+other            363     1778     3496      483
+```
+
+The program tells the testbench which test it is about to run, and it stops at
+the first one that does not pass, so a fault is counted under the first test
+that catches it. `other` is a run in which no test had been announced yet, or
+in which the fault changed the number on its way out. Most hangs are there: the
+core stopped working as soon as the fault was injected, and no test can take
+the credit.
+
+```
+975 results were read from a status word with one wrong bit: 473 FAIL, 22 PASS, 480 TRAP
+```
+
+The status values differ from one another in at least 8 bits, and the testbench
+takes a word that is one bit away from a value to be that value. This line says
+how often that happened. The word as written is in `result.detail`.
+
+```
+waived: 10137 CONST0, 98 CONST1, 1692 UNOBSERVABLE
+all 11927 waived faults that were simulated passed silently, as the analysis says
+```
+
+Waived faults are injected like any other. Each must come out `silent`; one
+that does not contradicts the analysis, is listed as an error, and makes the
+report exit with a failure.
+
+## Looking at one fault
+
+Every fault can be run again by hand. Take the simulator from the `chunk`
+column and give it the fault:
+
+```sh
+B=../ibex-build
+$B/sim/c36/Vstl_tb +vmem=$B/sw/stl/stl.vmem --quiet \
+    --obs-ref $B/campaign/stl/golden.obs \
+    --inject-signal 'u_core.u_top.gen_regfile_ff.register_file_i.g_plain_rf.g_rf_flops[15].rf_reg_q' \
+    --inject-bit 0 --inject-type 0
+```
+
+```
+STL INJECT cycle=176 signal=... bit=0 sa=0
+STL SIG cycle=3176 test=1 value=0xa24fcfec
+STL END cycle=3188 result=FAIL test=1 signature=0xa24fcfec obs_hash=... obs=differs obs_first_diff=3176
+```
+
+`STL SIG` is what a test returned: 0 for a pass, otherwise what differed. A
+value equal to `STL_FLOW_STEP` of the test means it returned a pass without
+having run; see [library.md](library.md#the-flow-counter). The disassembly of
+the program is next to it, in `$B/sw/stl/stl.dis`.
+
+## What the figures do not say
+
+- They are for RTL signals, not for the gates of a netlist. Neither the number
+  of faults nor the coverage can be compared with gate-level figures.
+- `trap` depends on the memory map, `hang` and `abnormal` on a watchdog outside
+  the core. Only `sig` is the library alone.
+- A fault counted as detected may have been visible for a long time before; see
+  above.
+- The analysis that waives faults is conservative, so faults without effect
+  remain among the silent ones.
