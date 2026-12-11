@@ -5,7 +5,9 @@
 
 Detection is reported by mechanism, because the mechanisms are not worth the
 same: a signature mismatch is the library's own doing, a trap needs a handler
-that reports it, and a hang needs a watchdog outside the core.
+that reports it, and a hang needs a watchdog outside the core. So does a run
+that ends without a readable result: it counts as detected because the system
+is assumed to take anything but a correct pass, in time, for a failure.
 
 Coverage is given twice: over every fault, and over the faults left after
 taking out the ones the analysis found to have no effect (waive.py). Waived
@@ -34,10 +36,11 @@ def _pct(n: int, d: int) -> str:
     return f"{100 * n / d:.2f}" if d else "-"
 
 
-def _detected(c: Counter) -> tuple[int, int, int]:
+def _detected(c: Counter) -> tuple[int, int, int, int]:
     sig = c[db.DETECTED_SIGNATURE]
     trap = sig + c[db.DETECTED_TRAP]
-    return sig, trap, trap + c[db.DETECTED_HANG]
+    hang = trap + c[db.DETECTED_HANG]
+    return sig, trap, hang, hang + c[db.ABNORMAL_END]
 
 
 def report(cfg: Config, name: str, csv_out: Path | None) -> int:
@@ -83,21 +86,24 @@ def report(cfg: Config, name: str, csv_out: Path | None) -> int:
               + "".join(f"{k[o]:>9}" for o in _RUN))
     print()
     print("Coverage in %, detection mechanisms added up from left to right")
-    head = (f"{'':<12}{'---- all faults ----':>26}{'-- without waived --':>28}")
+    head = (f"{'':<12}{'-------- all faults --------':>34}{'------ without waived ------':>36}")
     print(head)
-    print(f"{'unit':<12}{'sig':>10}{'+trap':>8}{'+hang':>8}{'sig':>12}{'+trap':>8}{'+hang':>8}")
-    print("-" * 54)
+    cols = f"{'sig':>10}{'+trap':>8}{'+hang':>8}{'+abn':>8}"
+    print(f"{'unit':<12}{cols}{'':2}{cols}")
+    print("-" * 82)
     for i, (unit, e, k, w) in enumerate(rows):
         if i == len(rows) - 1:
-            print("-" * 54)
+            print("-" * 82)
         # Over the faults that were simulated and gave a result.
         e_run, k_run = sum(e[o] for o in _RUN), sum(k[o] for o in _RUN)
         a, b = _detected(e), _detected(k)
-        print(f"{unit:<12}{_pct(a[0], e_run):>10}{_pct(a[1], e_run):>8}{_pct(a[2], e_run):>8}"
-              f"{_pct(b[0], k_run):>12}{_pct(b[1], k_run):>8}{_pct(b[2], k_run):>8}")
+        print(f"{unit:<12}{_pct(a[0], e_run):>10}" + "".join(f"{_pct(n, e_run):>8}" for n in a[1:])
+              + f"{_pct(b[0], k_run):>12}" + "".join(f"{_pct(n, k_run):>8}" for n in b[1:]))
     print()
     print("sig: the program's own signature check failed    trap: unexpected trap")
-    print("hang: no result within the cycle limit            abnormal: ended without a result")
+    print("hang: no result within the cycle limit")
+    print("abnormal (abn): ended without a readable result. Detected, on the assumption")
+    print("  that the system takes anything but a correct pass, in time, for a failure.")
     print("observed: passed, but the core's outputs differed from the fault-free run")
     print("silent: passed, and the core's outputs never differed")
 
@@ -109,16 +115,16 @@ def report(cfg: Config, name: str, csv_out: Path | None) -> int:
     by_test: dict[object, Counter] = {t: Counter() for t in known}
     for test, outcome, n in con.execute(
             "SELECT r.test, r.outcome, COUNT(*) FROM result r "
-            "WHERE r.outcome IN (?, ?, ?) GROUP BY 1, 2",
-            (db.DETECTED_SIGNATURE, db.DETECTED_TRAP, db.DETECTED_HANG)):
+            "WHERE r.outcome IN (?, ?, ?, ?) GROUP BY 1, 2",
+            (db.DETECTED_SIGNATURE, db.DETECTED_TRAP, db.DETECTED_HANG, db.ABNORMAL_END)):
         by_test.setdefault(test if test in known else "other", Counter())[outcome] += n
     if known:
         print()
         print("Detected faults by the test that was running")
-        print(f"{'test':<12}{'sig':>8}{'trap':>9}{'hang':>9}")
+        print(f"{'test':<12}{'sig':>8}{'trap':>9}{'hang':>9}{'abnormal':>9}")
         for test, c in by_test.items():
             print(f"{test:<12}{c[db.DETECTED_SIGNATURE]:>8}{c[db.DETECTED_TRAP]:>9}"
-                  f"{c[db.DETECTED_HANG]:>9}")
+                  f"{c[db.DETECTED_HANG]:>9}{c[db.ABNORMAL_END]:>9}")
         print()
 
     fixed = con.execute(

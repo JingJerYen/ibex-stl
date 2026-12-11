@@ -92,9 +92,16 @@ one that does not pass.
 | `undetected_observed` | the program passed, but the core's outputs differed from the fault-free run at some point |
 | `undetected_silent` | the program passed and the core's outputs never differed |
 
-The report keeps the detection mechanisms apart. A signature mismatch is the
-library's own doing; a trap needs a handler that reports it; a hang needs a
-watchdog outside the core.
+The first four count as detected. The report keeps the mechanisms apart,
+because they are not worth the same: a signature mismatch is the library's own
+doing; a trap needs a handler that reports it; a hang and an abnormal end need
+a watchdog outside the core that takes anything but a correct pass for a
+failure (see the assumptions of use).
+
+The program reports its result from the core that has the fault, so the report
+itself can be hit. The status values are ASCII words that differ in at least 8
+bits, and the testbench reads a word with one wrong bit as the value it is
+closest to. What it still cannot read is an abnormal end.
 
 ### Faults without effect
 
@@ -120,8 +127,15 @@ analysis: one that does anything but pass silently is reported as an error.
 The testbench stands in for the system the core is used in. What the library
 relies on it for is an assumption about that system:
 
-- a watchdog that notices when a test does not return in time, and a trap
-  handler that treats a trap during a test as a failure;
+- a watchdog outside the core that takes anything but a correct pass, at the
+  expected time, for a failure. The software that reports the result runs on
+  the core under test: a fault can keep a test from returning, garble the
+  report, or make the caller skip a test and report a pass early. No check
+  made by that software can rule this out, because the fault can hit the check
+  as well. The coverage figures count a hang and an unreadable result as
+  detected on this assumption. A pass that arrives early is not counted: it is
+  under `undetected_observed`;
+- a trap handler that treats a trap during a test as a failure;
 - machine mode, with interrupts off while a test runs: the register file test
   uses every register, the stack pointer included;
 - the caller checks the flow counter, as `stl_run()` does;

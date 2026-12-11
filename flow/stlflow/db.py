@@ -70,7 +70,7 @@ CREATE INDEX IF NOT EXISTS fault_chunk ON fault(chunk);
 DETECTED_SIGNATURE = "detected_signature"    # the program's own check failed
 DETECTED_TRAP = "detected_trap"              # the program took a trap it did not expect
 DETECTED_HANG = "detected_hang"              # the program did not finish in time
-ABNORMAL_END = "abnormal_end"                # the run ended, but not with a result
+ABNORMAL_END = "abnormal_end"                # ended without a readable result; detected
 UNDETECTED_OBSERVED = "undetected_observed"  # passed, yet the core's outputs differed
 UNDETECTED_SILENT = "undetected_silent"      # passed, and nothing left the core
 NOT_INJECTABLE = "not_injectable"            # the simulator could not force the bit
