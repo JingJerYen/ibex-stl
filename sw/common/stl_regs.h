@@ -1,0 +1,43 @@
+// Copyright ibex-stl contributors.
+// Licensed under the Apache License, Version 2.0, see LICENSE for details.
+// SPDX-License-Identifier: Apache-2.0
+
+// The testbench's control block: where it is, its registers, and the values
+// the status register takes.
+//
+// This is the one definition of the interface between a program and the
+// testbench. Programs get it through stl_tb.h, start-up code and the
+// simulation driver (tb/main.cpp) include it directly, so it holds nothing
+// but #defines. tb/stl_tb.sv decodes the address range and has to agree with
+// STL_CTRL_BASE and STL_CTRL_SIZE.
+//
+// Every write to the control block is handed to the simulation driver; a read
+// returns 0.
+
+#ifndef STL_REGS_H_
+#define STL_REGS_H_
+
+#define STL_CTRL_BASE 0x00020000
+#define STL_CTRL_SIZE 0x00001000
+
+// Registers, as offsets from STL_CTRL_BASE.
+#define STL_REG_CHAR_OUT 0x00   // low byte is printed
+#define STL_REG_SIM_CTRL 0x08   // bit 0: stop the simulation
+#define STL_REG_SIGNATURE 0x10  // the program's result word
+#define STL_REG_STATUS 0x14     // one of the values below
+#define STL_REG_TEST_ID 0x18    // the test the next result belongs to
+#define STL_REG_TEST_SIG 0x1c   // result of that test; logged by the testbench
+
+// Values of STL_REG_STATUS. Any other value ends the run without a result.
+//
+// The program that reports the result runs on the core that has the fault.
+// The values are therefore far apart: they spell their names in ASCII, and
+// any two differ in at least 8 bits. With 2 for a pass and 3 for a failure,
+// one stuck bit on the way to the bus turned a failure into a pass. The
+// testbench takes a word that is one bit away from a value to be that value.
+#define STL_STATUS_INJECT_START 0x494e4a54  // "INJT": the fault may be injected from here on
+#define STL_STATUS_PASS 0x50415353          // "PASS": self-check passed; ends the run
+#define STL_STATUS_FAIL 0x4641494c          // "FAIL": self-check found a mismatch; ends the run
+#define STL_STATUS_TRAP 0x54524150          // "TRAP": unexpected trap, signature = mcause; ends
+
+#endif  // STL_REGS_H_

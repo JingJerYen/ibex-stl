@@ -2,45 +2,57 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// Scheduler: runs every test routine, compares its signature with the one a
-// fault-free core produces, and reports the outcome.
+// Runs the library on the testbench: every test in turn, stopping at the
+// first one that does not pass. This is also an example of calling the tests.
+//
+// The testbench is told which test is about to run and what it returned, so
+// the log of a run shows where a fault was caught, whether the test returned
+// a mismatch, trapped or never came back.
 
+#include "stl.h"
 #include "stl_tb.h"
-
-uint32_t stl_regfile(void);
-uint32_t stl_alu(void);
 
 struct stl_test {
   uint32_t id;
+  uint32_t flow_step;
   uint32_t (*run)(void);
 };
 
 static const struct stl_test tests[] = {
-    {1, stl_regfile},
-    {2, stl_alu},
+    {STL_ID_REGFILE, STL_FLOW_STEP(STL_ID_REGFILE), stl_regfile},
+    {STL_ID_ALU, STL_FLOW_STEP(STL_ID_ALU), stl_alu},
 };
 
 #define NUM_TESTS (sizeof(tests) / sizeof(tests[0]))
 
-// static const uint32_t stl_expected[NUM_TESTS], in the order of tests[].
-// Generated from a fault-free run; see `make golden`.
-#include "stl_expected.h"
-
 int main(void) {
-  uint32_t all = 0;
-  uint32_t failed = 0;
-
   stl_reg_write(STL_REG_STATUS, STL_STATUS_INJECT_START);
 
+#ifdef STL_GENERATE_EXPECTED
+  // Built to find the expected values (`make expected`): the tests return
+  // their signatures as they are. Report them all.
+  uint32_t flow = 0;
   for (unsigned i = 0; i < NUM_TESTS; i++) {
-    uint32_t sig = tests[i].run();
+    uint32_t before = stl_flow;
     stl_reg_write(STL_REG_TEST_ID, tests[i].id);
-    stl_reg_write(STL_REG_TEST_SIG, sig);
-    failed |= sig ^ stl_expected[i];
-    all = ((all << 1) | (all >> 31)) ^ sig;
+    stl_reg_write(STL_REG_TEST_SIG, tests[i].run());
+    flow |= (stl_flow - before) ^ tests[i].flow_step;
   }
-
-  stl_reg_write(STL_REG_SIGNATURE, all);
-  stl_reg_write(STL_REG_STATUS, failed ? STL_STATUS_FAIL : STL_STATUS_PASS);
+  stl_reg_write(STL_REG_SIGNATURE, flow);
+  stl_reg_write(STL_REG_STATUS, flow ? STL_STATUS_FAIL : STL_STATUS_PASS);
+#else
+  for (unsigned i = 0; i < NUM_TESTS; i++) {
+    stl_reg_write(STL_REG_TEST_ID, tests[i].id);
+    uint32_t result = stl_run(tests[i].run, tests[i].flow_step);
+    stl_reg_write(STL_REG_TEST_SIG, result);
+    if (result != STL_PASS) {
+      stl_reg_write(STL_REG_SIGNATURE, result);
+      stl_reg_write(STL_REG_STATUS, STL_STATUS_FAIL);  // ends the run
+      return 1;
+    }
+  }
+  stl_reg_write(STL_REG_SIGNATURE, STL_PASS);
+  stl_reg_write(STL_REG_STATUS, STL_STATUS_PASS);
+#endif
   return 0;
 }

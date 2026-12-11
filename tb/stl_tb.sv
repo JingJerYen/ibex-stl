@@ -43,6 +43,7 @@ module stl_tb (
   // The address bits that select the RAM: all above the word index and the
   // two bits that select a byte in the word.
   localparam logic [31:0] RamMask  = ~32'((1 << (RamAddrW + 2)) - 1);
+  // STL_CTRL_BASE and STL_CTRL_SIZE in sw/common/stl_regs.h say the same.
   localparam logic [31:0] CtrlBase = 32'h0002_0000;
   localparam logic [31:0] CtrlMask = 32'hffff_f000;
 
@@ -123,8 +124,6 @@ module stl_tb (
   assign instr_idx = instr_addr[RamAddrW+1:2];
   assign data_idx  = data_addr[RamAddrW+1:2];
 
-  // grant and rvalid at same cycle when request comes in this simple memory model
-  // some fetch and load logics (like queue) may not be tested, todo: improve later
   assign instr_gnt = instr_req;
   assign data_gnt  = data_req;
 
@@ -145,14 +144,16 @@ module stl_tb (
   always_ff @(posedge clk_i) begin
     if (instr_req) instr_rdata <= in_ram(instr_addr) ? mem[instr_idx] : '0;
 
-    if (data_req) begin
+    // Nothing is written while the core is in reset: its outputs mean nothing
+    // until the reset has taken effect.
+    if (data_req && rst_ni) begin
       data_rdata <= in_ram(data_addr) ? mem[data_idx] : '0;
       if (data_we && in_ram(data_addr)) begin
         for (int unsigned b = 0; b < 4; b++) begin
           if (data_be[b]) mem[data_idx][8*b+:8] <= data_wdata[8*b+:8];
         end
       end
-      if (data_we && in_ctrl(data_addr) && rst_ni) begin
+      if (data_we && in_ctrl(data_addr)) begin
         stl_mmio_write(data_addr & ~CtrlMask, data_wdata);
       end
     end
@@ -160,6 +161,11 @@ module stl_tb (
 
   // ---------------------------------------------------------------------
   // Observation points
+  //
+  // Every output that stl_core brings out: the two bus requests with their
+  // address, strobes and write data, and the status outputs. observe() in
+  // main.cpp compares them with the fault-free run every cycle, and says how
+  // that relates to Ibex's lockstep.
   // ---------------------------------------------------------------------
   assign obs_instr_req_o            = instr_req;
   assign obs_instr_addr_o           = instr_addr;

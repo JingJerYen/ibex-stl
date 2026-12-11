@@ -4,7 +4,7 @@
 
 // ALU test.
 //
-//   uint32_t stl_alu(void);   returns the signature
+//   uint32_t stl_alu(void);   STL_PASS, or what differs in the signature
 //
 // Every register-register operation of the ALU and every branch comparison is
 // run over pairs of operands from a table of corner values and walking bits.
@@ -15,6 +15,8 @@
 // Only caller-saved registers are used, so nothing needs saving.
 
 #include "stl_asm.h"
+
+  .option norvc
 
 #define PAIRS  8
 #define STRIDE 11   // table entries between partners; no common factor with the table size
@@ -51,6 +53,8 @@ alu_operands_end:
   .globl stl_alu
   .type stl_alu, @function
 stl_alu:
+  STL_ENTER STL_ID_ALU
+
   li   a0, 0                      // signature
   la   a5, alu_operands           // first operand
   la   a7, alu_operands_end
@@ -148,5 +152,5 @@ inner:
   SIG_ACC a0, a4, a1
   lui  a4, 0x55555
   SIG_ACC a0, a4, a1
-  ret
+  STL_RETURN STL_ID_ALU, STL_EXPECTED_ALU
   .size stl_alu, . - stl_alu

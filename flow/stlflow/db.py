@@ -4,6 +4,7 @@
 """The campaign database: one SQLite file per program.
 
     program  the program and what a fault-free run of it looks like (one row)
+    test     the tests the program reports on in a fault-free run
     chunk    one row per simulator: did its fault-free run match the golden one
     fault    every fault of the campaign: a signal, a bit, a stuck value
     result   what happened when the fault was injected; no row = not run yet
@@ -27,6 +28,9 @@ CREATE TABLE IF NOT EXISTS program (
     golden_obs_hash TEXT NOT NULL,
     max_cycles      INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS test (
+    id      INTEGER PRIMARY KEY
+);
 CREATE TABLE IF NOT EXISTS chunk (
     name    TEXT PRIMARY KEY,
     ok      INTEGER NOT NULL,
@@ -48,7 +52,8 @@ CREATE TABLE IF NOT EXISTS result (
     outcome         TEXT NOT NULL,
     end_result      TEXT,
     end_cycle       INTEGER,
-    value           TEXT,       -- signature, or mcause for a trap
+    value           TEXT,       -- what the program reported, or mcause for a trap
+    test            INTEGER,    -- the test that was running when the run ended
     obs_differs     INTEGER,    -- did the core's outputs ever differ from the golden run
     obs_first_diff  INTEGER,    -- first cycle they did
     inject_cycle    INTEGER,
@@ -85,9 +90,21 @@ def load_waive(con: sqlite3.Connection, rows: list[tuple[str, int, int, str]]) -
     return con.execute("SELECT COUNT(*) FROM waive").fetchone()[0]
 
 
+# Raised whenever the tables change, so that a database made by an older
+# version of the flow is refused instead of misread.
+SCHEMA_VERSION = 2
+
+
 def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path)
+    existing = con.execute("SELECT 1 FROM sqlite_master WHERE name = 'fault'").fetchone()
+    version = con.execute("PRAGMA user_version").fetchone()[0]
+    if existing and version != SCHEMA_VERSION:
+        con.close()
+        raise RuntimeError(f"{path} was made by another version of the flow. "
+                           f"Run the campaign again with --fresh.")
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
+    con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return con

@@ -46,7 +46,7 @@ def report(cfg: Config, name: str, csv_out: Path | None) -> int:
         print(f"error: no campaign database at {path}", file=sys.stderr)
         return 1
     con = db.connect(path)
-    prog = con.execute("SELECT golden_cycles, golden_signature FROM program").fetchone()
+    prog = con.execute("SELECT golden_cycles FROM program").fetchone()
     # The analysis may have been run, or run again, after the campaign.
     db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
 
@@ -69,7 +69,7 @@ def report(cfg: Config, name: str, csv_out: Path | None) -> int:
     rows.append(("total", sum(every.values(), Counter()), sum(kept.values(), Counter()),
                  sum(waived.values(), Counter())))
 
-    print(f"program {name}: {prog[0]} cycles fault-free, signature {prog[1]}")
+    print(f"program {name}: {prog[0]} cycles fault-free")
     print()
     print("Faults, and what happened to the ones that are not waived")
     head = (f"{'unit':<12}{'faults':>8}{'waived':>8}{'kept':>8}"
@@ -100,6 +100,33 @@ def report(cfg: Config, name: str, csv_out: Path | None) -> int:
     print("hang: no result within the cycle limit            abnormal: ended without a result")
     print("observed: passed, but the core's outputs differed from the fault-free run")
     print("silent: passed, and the core's outputs never differed")
+
+    # Which test was running when a fault showed. A fault is counted under
+    # the first test that catches it, since the program stops there. A fault
+    # can also garble the number the program reports, or strike outside any
+    # test: those are under "other".
+    known = [t for (t,) in con.execute("SELECT id FROM test ORDER BY id")]
+    by_test: dict[object, Counter] = {t: Counter() for t in known}
+    for test, outcome, n in con.execute(
+            "SELECT r.test, r.outcome, COUNT(*) FROM result r "
+            "WHERE r.outcome IN (?, ?, ?) GROUP BY 1, 2",
+            (db.DETECTED_SIGNATURE, db.DETECTED_TRAP, db.DETECTED_HANG)):
+        by_test.setdefault(test if test in known else "other", Counter())[outcome] += n
+    if known:
+        print()
+        print("Detected faults by the test that was running")
+        print(f"{'test':<12}{'sig':>8}{'trap':>9}{'hang':>9}")
+        for test, c in by_test.items():
+            print(f"{test:<12}{c[db.DETECTED_SIGNATURE]:>8}{c[db.DETECTED_TRAP]:>9}"
+                  f"{c[db.DETECTED_HANG]:>9}")
+        print()
+
+    fixed = con.execute(
+        "SELECT end_result, COUNT(*) FROM result WHERE detail LIKE 'status=%' "
+        "AND end_result IN ('PASS', 'FAIL', 'TRAP') GROUP BY 1 ORDER BY 1").fetchall()
+    if fixed:
+        print(f"{sum(n for _, n in fixed)} results were read from a status word with one wrong "
+              f"bit: " + ", ".join(f"{n} {r}" for r, n in fixed))
 
     total_w = rows[-1][3]
     if total_w:
@@ -136,11 +163,12 @@ def report(cfg: Config, name: str, csv_out: Path | None) -> int:
         with open(csv_out, "w", newline="") as f:
             w = csv.writer(f)
             w.writerow(["signal", "bit", "sa", "unit", "module", "chunk", "waived", "outcome",
-                        "end_result", "end_cycle", "value", "obs_differs", "obs_first_diff",
-                        "detail"])
+                        "end_result", "end_cycle", "value", "test", "obs_differs",
+                        "obs_first_diff", "detail"])
             w.writerows(con.execute(
                 "SELECT f.signal, f.bit, f.sa, f.unit, f.module, f.chunk, w.reason, r.outcome, "
-                "r.end_result, r.end_cycle, r.value, r.obs_differs, r.obs_first_diff, r.detail "
+                "r.end_result, r.end_cycle, r.value, r.test, r.obs_differs, r.obs_first_diff, "
+                "r.detail "
                 "FROM fault f LEFT JOIN result r ON r.fault_id = f.id "
                 "LEFT JOIN waive w ON w.fault_id = f.id ORDER BY f.id"))
     return 1 if total_w and wrong else 0

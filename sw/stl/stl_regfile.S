@@ -4,7 +4,7 @@
 
 // Register file test.
 //
-//   uint32_t stl_regfile(void);   returns the signature
+//   uint32_t stl_regfile(void);   STL_PASS, or what differs in the signature
 //
 // The register file is treated as a small memory with one write port and two
 // read ports. It gets a March C- over the data backgrounds all-zeros/all-ones,
@@ -15,7 +15,8 @@
 // A test cannot run without registers of its own, so it is done in two
 // halves: x16-x31 are tested with x10-x15 as working registers, then x1-x15
 // with x28-x31. That includes ra, sp, gp and tp, which are saved to memory
-// first along with the callee-saved registers.
+// first along with the callee-saved registers, in a block of the test's own:
+// it does not use the stack. The caller must keep interrupts off.
 
 #include "stl_asm.h"
 
@@ -39,6 +40,8 @@ stl_regfile_save:
   .globl stl_regfile
   .type stl_regfile, @function
 stl_regfile:
+  STL_ENTER STL_ID_REGFILE
+
   la   a5, stl_regfile_save
   sw   ra,   0(a5)
   sw   sp,   4(a5)
@@ -107,5 +110,5 @@ stl_regfile:
   lw   s10, 56(x29)
   lw   s11, 60(x29)
   addi a0, x28, 0
-  ret
+  STL_RETURN STL_ID_REGFILE, STL_EXPECTED_REGFILE
   .size stl_regfile, . - stl_regfile

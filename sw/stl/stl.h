@@ -1,0 +1,67 @@
+// Copyright ibex-stl contributors.
+// Licensed under the Apache License, Version 2.0, see LICENSE for details.
+// SPDX-License-Identifier: Apache-2.0
+
+// Self-test library for the Ibex core: the interface.
+//
+// Every test is a function of its own. It takes no arguments and returns
+// STL_PASS, or anything else if the core did not behave as a fault-free one.
+// The tests do not depend on one another: call any of them, in any order.
+//
+// How a test decides
+//   It folds every result it produces into a 32-bit signature and returns
+//   that signature XORed with the value a fault-free core produces
+//   (stl_expected.h). The result is 0 when the two agree, and what differs
+//   between them otherwise; no comparison is made on the way.
+//
+// What the caller has to provide
+//   - Machine mode, with interrupts off while a test runs. Some tests use
+//     every register, the stack pointer included.
+//   - A watchdog and a handler for unexpected traps. A fault can make a test
+//     hang or trap instead of returning.
+//   - A check of the flow counter, below. stl_run() does it.
+//
+// The tests are written in assembly throughout, so that the instructions
+// executed, and with them the signature and the fault coverage, do not depend
+// on a compiler.
+
+#ifndef STL_H_
+#define STL_H_
+
+#define STL_PASS 0
+
+// One number per test.
+#define STL_ID_REGFILE 1
+#define STL_ID_ALU 2
+
+// Flow counter
+//
+// A return value of 0 says a test passed only if the test was run. Every test
+// adds STL_FLOW_ENTER(id) to the word stl_flow when it starts and
+// STL_FLOW_EXIT(id) just before it returns. A test that was skipped, left
+// early, or entered somewhere in the middle leaves stl_flow changed by
+// something other than STL_FLOW_STEP(id).
+#define STL_FLOW_ENTER(id) (0x1e2d0000 + (id))
+#define STL_FLOW_EXIT(id) (0x00003c4b + ((id) << 16))
+#define STL_FLOW_STEP(id) (STL_FLOW_ENTER(id) + STL_FLOW_EXIT(id))
+
+#ifndef __ASSEMBLER__
+#include <stdint.h>
+
+uint32_t stl_regfile(void);  // register file: every bit, the write decoder, both read ports
+uint32_t stl_alu(void);      // ALU: arithmetic, logic, shifts, comparisons, branches
+
+extern volatile uint32_t stl_flow;
+
+// Run one test and check the flow counter. Returns STL_PASS only if the test
+// returned it and stl_flow moved by `flow_step`, which is STL_FLOW_STEP of
+// the test's number. The two are ORed together rather than tested one after
+// the other, for the reason given at the top.
+static inline uint32_t stl_run(uint32_t (*test)(void), uint32_t flow_step) {
+  uint32_t before = stl_flow;
+  uint32_t result = test();
+  return result | ((stl_flow - before) ^ flow_step);
+}
+#endif
+
+#endif  // STL_H_

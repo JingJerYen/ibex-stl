@@ -27,13 +27,43 @@ to use other places.
 make faults     # list the fault sites and cut them into chunks
 make waive      # find the faults that cannot have any effect (YOSYS=<path to yosys>)
 make sims       # build the simulators: one fault-free, one per chunk
-make golden     # build the library and record its fault-free signatures
+make golden     # build the library and run it on the fault-free core
 make campaign   # inject every fault
 make report     # coverage by unit
 ```
 
 `make campaign` can be interrupted; run it again and it continues. `make waive`
 is optional and can be run at any point; the report takes it in when it is there.
+
+## The library
+
+`sw/stl/stl.h` is the interface. Every test is a function that takes no
+arguments and returns `STL_PASS` (0) or something else:
+
+```c
+#include "stl.h"
+
+if (stl_run(stl_regfile, STL_FLOW_STEP(STL_ID_REGFILE)) != STL_PASS) {
+  /* the core is faulty */
+}
+```
+
+- The tests are independent: any of them, in any order.
+- A test folds its results into a signature and returns it XORed with the
+  signature of a fault-free core, so a pass is 0 without a comparison being
+  made inside the test.
+- The expected signatures are in `sw/stl/stl_expected.h`, kept in the
+  repository. Building the library needs no simulator. After changing a test,
+  `make expected` writes the file again (that does need the simulator), and
+  `make check-expected` tells whether it is up to date.
+- `stl_run()` also checks the flow counter: every test marks a counter on the
+  way in and on the way out, which shows a test that was skipped or left
+  early and would otherwise look like a pass.
+- The tests are in assembly throughout, so the signature and the fault
+  coverage do not depend on a compiler.
+
+`sw/stl/stl_main.c` runs every test on the testbench and stops at the first
+one that does not pass.
 
 ## How it works
 
@@ -58,7 +88,7 @@ is optional and can be run at any point; the report takes it in when it is there
 | `detected_signature` | the library's own signature check failed |
 | `detected_trap` | the program took a trap it did not expect |
 | `detected_hang` | the program did not finish within the cycle limit |
-| `abnormal_end` | the run ended without the program reporting a result |
+| `abnormal_end` | the run ended without a result the testbench can read: the status word was garbage, or the simulation was stopped without one |
 | `undetected_observed` | the program passed, but the core's outputs differed from the fault-free run at some point |
 | `undetected_silent` | the program passed and the core's outputs never differed |
 
@@ -90,7 +120,11 @@ analysis: one that does anything but pass silently is reported as an error.
 The testbench stands in for the system the core is used in. What the library
 relies on it for is an assumption about that system:
 
-- a watchdog that notices when the library does not finish in time;
+- a watchdog that notices when a test does not return in time, and a trap
+  handler that treats a trap during a test as a failure;
+- machine mode, with interrupts off while a test runs: the register file test
+  uses every register, the stack pointer included;
+- the caller checks the flow counter, as `stl_run()` does;
 - the configuration and the static inputs of `tb/stl_core.sv`: the inputs tied
   to a constant there never change. The fault analysis takes them as
   constants. Every other input, the interrupts and the debug request among

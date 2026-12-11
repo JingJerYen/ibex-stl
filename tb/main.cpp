@@ -16,6 +16,8 @@
 #include "verilated.h"
 #include "verilated_vpi.h"
 
+#include "stl_regs.h"  // the control block's registers; shared with the programs
+
 #include <chrono>
 #include <cinttypes>
 #include <cstdint>
@@ -27,19 +29,6 @@
 #include <vector>
 
 namespace {
-
-// Control block registers, as offsets from its base address.
-constexpr uint32_t kRegCharOut = 0x00;    // low byte is printed
-constexpr uint32_t kRegSimCtrl = 0x08;    // bit 0: stop the simulation
-constexpr uint32_t kRegSignature = 0x10;  // the program's result word
-constexpr uint32_t kRegStatus = 0x14;     // one of the kStatus* values
-constexpr uint32_t kRegTestId = 0x18;     // the test the next result belongs to
-constexpr uint32_t kRegTestSig = 0x1c;    // signature of that test
-
-constexpr uint32_t kStatusInjectStart = 1;  // "inject the fault now"
-constexpr uint32_t kStatusPass = 2;         // self-check passed
-constexpr uint32_t kStatusFail = 3;         // self-check found a mismatch
-constexpr uint32_t kStatusTrap = 4;         // unexpected trap; signature holds mcause
 
 struct Options {
     std::string signal;       // hierarchical name below the testbench top
@@ -122,7 +111,9 @@ struct Run {
     bool inject_now = false;
     bool have_signature = false;
     uint32_t signature = 0;
-    uint32_t status = 0;
+    uint32_t status = 0;      // as decode_status() read it
+    uint32_t status_raw = 0;  // as the program wrote it
+    bool have_status = false;
     uint32_t test_id = 0;
 } g_run;
 
@@ -134,8 +125,23 @@ inline void mix(uint64_t& h, uint64_t v, int bytes) {
     }
 }
 
-// One cycle of the core's outputs. Address, data and strobes count only while
-// their request is up: with no request nothing outside the core reads them.
+// One cycle of the core's outputs, folded into one value.
+//
+// These are the outputs that stl_core.sv brings out, which is what the system
+// around the core can see:
+//   instruction bus  instr_req, instr_addr
+//   data bus         data_req, data_we, data_be, data_addr, data_wdata
+//   status           core_sleep, alert_minor, alert_major_internal,
+//                    alert_major_bus, double_fault_seen
+// Address, data and strobes count only while their request is up: with no
+// request nothing outside the core reads them.
+//
+// Comparing this with the fault-free run cycle by cycle is what a dual-core
+// lockstep does in hardware (ibex_lockstep.sv), with the recorded run in
+// place of the second core. Lockstep compares at the boundary of ibex_core,
+// so it also sees the register file and cache RAM interfaces. A wrong value
+// written to a register shows there at once; here it shows only when it
+// reaches a bus, or never.
 inline uint64_t observe(const Vstl_tb& top) {
     uint64_t h = 0xcbf29ce484222325ULL;
     mix(h, top.obs_instr_req_o, 1);
@@ -265,31 +271,49 @@ std::vector<uint64_t> read_obs(const std::string& path) {
 
 }  // namespace
 
+// The status the program meant to write.
+//
+// The program reports from the core that has the fault, and the fault is
+// still there when it does: a stuck bit in the register that holds the status
+// word, or on the way to the bus, changes one bit of it. The known values
+// differ from one another in at least 8 bits, so a word that is one bit away
+// from one of them is taken to be that one. Anything else is returned as it
+// is and ends up as BADSTATUS.
+static uint32_t decode_status(uint32_t wdata) {
+    for (uint32_t code : {uint32_t{STL_STATUS_INJECT_START}, uint32_t{STL_STATUS_PASS},
+                          uint32_t{STL_STATUS_FAIL}, uint32_t{STL_STATUS_TRAP}}) {
+        if (__builtin_popcount(wdata ^ code) <= 1) return code;
+    }
+    return wdata;
+}
+
 // Every write the program makes to the control block arrives here.
 extern "C" void stl_mmio_write(unsigned int offset, unsigned int wdata) {
     switch (offset) {
-        case kRegCharOut:
+        case STL_REG_CHAR_OUT:
             if (!g_run.quiet) std::fputc(int(wdata & 0xff), stdout);
             break;
-        case kRegSimCtrl:
+        case STL_REG_SIM_CTRL:
             if (wdata & 1) g_run.stop = true;
             break;
-        case kRegSignature:
+        case STL_REG_SIGNATURE:
             g_run.signature = wdata;
             g_run.have_signature = true;
             break;
-        case kRegTestId:
+        case STL_REG_TEST_ID:
             g_run.test_id = wdata;
             break;
-        case kRegTestSig:
+        case STL_REG_TEST_SIG:
             std::printf("STL SIG cycle=%" PRIu64 " test=%u value=0x%08x\n", g_run.cycle,
                         g_run.test_id, wdata);
             break;
-        case kRegStatus:
-            if (wdata == kStatusInjectStart) {
+        case STL_REG_STATUS:
+            if (decode_status(wdata) == STL_STATUS_INJECT_START) {
                 g_run.inject_now = true;
             } else {
-                g_run.status = wdata;
+                g_run.status = decode_status(wdata);
+                g_run.status_raw = wdata;
+                g_run.have_status = true;
                 g_run.stop = true;
             }
             break;
@@ -389,6 +413,10 @@ int main(int argc, char** argv) {
         const uint64_t o = observe(*top);
         mix(obs_hash, o, 8);
         if (obs_out) std::fwrite(&o, sizeof o, 1, obs_out);
+        // The first cycle the outputs are not those of the reference run. A
+        // run that goes on after the reference has ended differs from there.
+        // One that ends early has no cycle that differs: its length is in
+        // the cycle count of the END line.
         if (!ref.empty() && diverged_at < 0
             && (g_run.cycle >= ref.size() || ref[g_run.cycle] != o)) {
             diverged_at = int64_t(g_run.cycle);
@@ -405,19 +433,27 @@ int main(int argc, char** argv) {
     if (obs_out) std::fclose(obs_out);
     if (!g_run.quiet) std::fflush(stdout);
 
+    // BADSTATUS: the program wrote a status that decode_status() cannot tell
+    // from garbage. STOPPED: it stopped the simulation without writing one.
     const char* result = timeout ? "TIMEOUT"
-                         : g_run.status == kStatusPass ? "PASS"
-                         : g_run.status == kStatusFail ? "FAIL"
-                         : g_run.status == kStatusTrap ? "TRAP"
-                         : "STOPPED";
+                         : !g_run.have_status ? "STOPPED"
+                         : g_run.status == STL_STATUS_PASS ? "PASS"
+                         : g_run.status == STL_STATUS_FAIL ? "FAIL"
+                         : g_run.status == STL_STATUS_TRAP ? "TRAP"
+                         : "BADSTATUS";
+    const bool is_bad = std::strcmp(result, "BADSTATUS") == 0;
     std::printf("STL END cycle=%" PRIu64 " result=%s", g_run.cycle, result);
-    if (g_run.status == kStatusTrap) std::printf(" mcause=0x%08x", g_run.signature);
+    // The status as it was written, if that is not exactly what it was read as.
+    if (g_run.have_status && (g_run.status_raw != g_run.status || is_bad))
+        std::printf(" status=0x%08x", g_run.status_raw);
+    // The last test the program reported on: the one that failed, if it stopped there.
+    if (g_run.test_id != 0) std::printf(" test=%u", g_run.test_id);
+    if (g_run.status == STL_STATUS_TRAP) std::printf(" mcause=0x%08x", g_run.signature);
     else if (g_run.have_signature) std::printf(" signature=0x%08x", g_run.signature);
     std::printf(" obs_hash=0x%016" PRIx64, obs_hash);
     if (!ref.empty()) {
-        if (diverged_at < 0 && g_run.cycle != ref.size()) diverged_at = int64_t(g_run.cycle);
-        if (diverged_at < 0) std::printf(" obs=same");
-        else std::printf(" obs=differs obs_first_diff=%" PRId64, diverged_at);
+        if (diverged_at >= 0) std::printf(" obs=differs obs_first_diff=%" PRId64, diverged_at);
+        else std::printf(" obs=same");
     }
     std::printf("\n");
     std::printf("STL PERF cycles=%" PRIu64 " seconds=%.3f khz=%.1f\n", g_run.cycle, secs,

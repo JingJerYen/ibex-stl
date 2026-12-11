@@ -58,6 +58,7 @@ class Golden:
     obs_hash: str
     obs_file: Path
     max_cycles: int
+    tests: list[int]    # the tests it reported on, in order
 
 
 def _run(cmd: list[str], timeout: float) -> tuple[str, str | None]:
@@ -77,8 +78,9 @@ def golden_run(cfg: Config, vmem: Path, out_dir: Path) -> Golden:
     if err or not end or end.get("result") != "PASS":
         raise RuntimeError(f"the program does not pass on the golden simulator ({err}):\n{out}")
     cycles = int(end["cycle"])
+    tests = [int(t) for t in re.findall(r"^STL SIG .*\btest=(\d+)", out, re.M)]
     return Golden(cycles=cycles, signature=end.get("signature"), obs_hash=end["obs_hash"],
-                  obs_file=obs, max_cycles=int(cycles * cfg.hang_factor) + 1000)
+                  obs_file=obs, max_cycles=int(cycles * cfg.hang_factor) + 1000, tests=tests)
 
 
 def good_run(cfg: Config, chunk: str, vmem: Path, golden: Golden) -> tuple[bool, str]:
@@ -109,9 +111,12 @@ def classify(out: str, err: str | None) -> dict:
         "end_result": result,
         "end_cycle": int(end["cycle"]),
         "value": end.get("mcause") or end.get("signature"),
+        "test": int(end["test"]) if "test" in end else None,
         "obs_differs": int(differs),
         "obs_first_diff": int(end["obs_first_diff"]) if "obs_first_diff" in end else None,
         "inject_cycle": int(inject["cycle"]),
+        # The status word as written, when the simulator read it as something else.
+        "detail": f"status={end['status']}" if "status" in end else None,
     }
     row["outcome"] = {
         "FAIL": db.DETECTED_SIGNATURE,
@@ -147,8 +152,8 @@ def _load_faults(con, manifest: list[dict]) -> bool:
     return con.execute("SELECT COUNT(*) FROM fault").fetchone()[0] == len(rows)
 
 
-_RESULT_COLS = ["outcome", "end_result", "end_cycle", "value", "obs_differs", "obs_first_diff",
-                "inject_cycle", "detail"]
+_RESULT_COLS = ["outcome", "end_result", "end_cycle", "value", "test", "obs_differs",
+                "obs_first_diff", "inject_cycle", "detail"]
 
 
 def run(cfg: Config, vmem: Path, name: str, jobs: int, only_chunks: list[str] | None,
@@ -164,8 +169,8 @@ def run(cfg: Config, vmem: Path, name: str, jobs: int, only_chunks: list[str] | 
 
     print(f"golden run of {vmem.name}", flush=True)
     golden = golden_run(cfg, vmem, out_dir)
-    print(f"  {golden.cycles} cycles, signature {golden.signature}; "
-          f"a faulty run is cut off at {golden.max_cycles}", flush=True)
+    print(f"  {golden.cycles} cycles; a faulty run is cut off at {golden.max_cycles}",
+          flush=True)
 
     sha = hashlib.sha256(vmem.read_bytes()).hexdigest()
     con = db.connect(out_dir / "results.db")
@@ -176,6 +181,8 @@ def run(cfg: Config, vmem: Path, name: str, jobs: int, only_chunks: list[str] | 
         return 1
     con.execute("INSERT OR REPLACE INTO program VALUES (?, ?, ?, ?, ?, ?)",
                 (name, sha, golden.cycles, golden.signature, golden.obs_hash, golden.max_cycles))
+    con.execute("DELETE FROM test")
+    con.executemany("INSERT OR IGNORE INTO test VALUES (?)", [(t,) for t in golden.tests])
     if not _load_faults(con, manifest):
         print(f"error: {out_dir / 'results.db'} was made with a different fault list. "
               f"Pass --fresh to discard it, or another --name.", file=sys.stderr)

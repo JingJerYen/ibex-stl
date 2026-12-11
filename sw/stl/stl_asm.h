@@ -2,10 +2,24 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// Assembly helpers shared by the test routines.
+// Assembly helpers shared by the tests.
+//
+// Rules for a test, so that its signature is the same wherever it is linked
+// and whoever assembles it:
+//   - Only results of the instructions under test go into the signature:
+//     no addresses, no return addresses, no counters.
+//   - `.option norvc` throughout. The assembler otherwise picks 16-bit
+//     encodings by itself; a compressed instruction that is meant to be
+//     tested is written as one (c.addi and so on).
 
 #ifndef STL_ASM_H_
 #define STL_ASM_H_
+
+#include "stl.h"
+
+#ifndef STL_GENERATE_EXPECTED
+#include "stl_expected.h"
+#endif
 
 // Fold a value into a signature: one step of a 32-bit MISR with the primitive
 // polynomial x^32 + x^7 + x^5 + x^3 + x^2 + x + 1.
@@ -22,6 +36,34 @@
   slli \sig, \sig, 1
   xor  \sig, \sig, \tmp
   xor  \sig, \sig, \val
+.endm
+
+// First thing in a test: mark the flow counter. Uses t0-t2.
+.macro STL_ENTER id
+  la   t0, stl_flow
+  lw   t1, 0(t0)
+  li   t2, STL_FLOW_ENTER(\id)
+  add  t1, t1, t2
+  sw   t1, 0(t0)
+.endm
+
+// Last thing in a test, with the signature in a0: turn it into the return
+// value, mark the flow counter and return. Uses t0-t2.
+//
+// The return value is the signature XORed with the expected one. When the
+// library is built to find the expected values (STL_GENERATE_EXPECTED), the
+// signature is returned as it is.
+.macro STL_RETURN id, expected
+#ifndef STL_GENERATE_EXPECTED
+  li   t0, \expected
+  xor  a0, a0, t0
+#endif
+  la   t0, stl_flow
+  lw   t1, 0(t0)
+  li   t2, STL_FLOW_EXIT(\id)
+  add  t1, t1, t2
+  sw   t1, 0(t0)
+  ret
 .endm
 
 #endif  // STL_ASM_H_

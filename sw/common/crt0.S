@@ -50,6 +50,7 @@ _start:
   li x31, 0
   la sp, _stack_top
 
+// clear bss
   la t0, _bss_start
   la t1, _bss_end
 1:

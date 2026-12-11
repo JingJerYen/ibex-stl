@@ -29,14 +29,14 @@ VJOBS ?= 0
 # `unique case` checks rule out, and those would stop the simulation.
 VFLAGS := --cc --exe --build -j $(VJOBS) --vpi --top-module stl_tb \
           -O3 --x-assign 0 --x-initial 0 --no-assert -Wno-fatal \
-          -CFLAGS "-O2 -std=c++17"
+          -CFLAGS "-O2 -std=c++17 -I$(abspath sw/common)"
 
 TB_SRCS := tb/stl_core.sv tb/stl_tb.sv tb/main.cpp
 
 .PHONY: sim
 sim: $(SIM_BIN)
 
-$(SIM_BIN): rtl.f $(TB_SRCS) $(VLT)
+$(SIM_BIN): rtl.f $(TB_SRCS) sw/common/stl_regs.h $(VLT)
 	@mkdir -p $(SIM_DIR)
 	$(VERILATOR) $(VFLAGS) -Mdir $(SIM_DIR) -f rtl.f $(VLT) $(abspath $(TB_SRCS))
 
@@ -67,19 +67,23 @@ $(SW_ELF): $(SW_SRCS) sw/common/link.ld sw/common/stl_tb.h FORCE
 	$(PYTHON) scripts/bin2vmem.py $< $@
 
 # The self-test library compares each test's signature with the value a
-# fault-free core produces. Those values come from running it: build once with
-# placeholders, run on the golden simulator, write the real table, build again
-# and check that it now passes.
-GOLDEN_SIM := $(BUILD)/sim/golden/Vstl_tb
-STL_TESTS  := 2
+# fault-free core produces. Those values are in sw/stl/stl_expected.h, which
+# is kept in the repository, so building the library needs no simulator.
+#
+#   make expected        write that file again, after a test was changed
+#   make check-expected  fail if it is not what `make expected` would write
+#   make golden          run the library on the fault-free core; it must pass
+GOLDEN_SIM   := $(BUILD)/sim/golden/Vstl_tb
+EXPECTED_DIR := $(BUILD)/sw/stl_expected
+GEN_EXPECTED  = $(PYTHON) scripts/gen_expected.py --sim $(GOLDEN_SIM) \
+                --vmem $(EXPECTED_DIR)/stl.vmem --ids sw/stl/stl.h
 
-.PHONY: golden
+.PHONY: expected check-expected golden
+expected check-expected:
+	$(MAKE) sw PROG=stl SW_DIR=$(EXPECTED_DIR) EXTRA_CFLAGS=-DSTL_GENERATE_EXPECTED
+	$(GEN_EXPECTED) $(if $(filter check-expected,$@),--check) sw/stl/stl_expected.h
+
 golden:
-	@mkdir -p $(BUILD)/sw/stl
-	$(PYTHON) scripts/gen_expected.py --placeholder $(STL_TESTS) $(BUILD)/sw/stl/stl_expected.h
-	$(MAKE) sw PROG=stl
-	$(PYTHON) scripts/gen_expected.py --sim $(GOLDEN_SIM) --vmem $(BUILD)/sw/stl/stl.vmem \
-	    $(BUILD)/sw/stl/stl_expected.h
 	$(MAKE) sw PROG=stl
 	$(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl/stl.vmem --quiet | tee $(BUILD)/sw/stl/golden.log
 	@grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl/golden.log
