@@ -111,6 +111,10 @@ than with none. The signals are therefore cut into chunks of `chunk_signals`
 variable is forceable in all instances of the module or in none, so the
 instances stay together; an array counts once.
 
+Everything that is not forceable is left to Verilator's optimiser, which may
+merge it with what drives it. A force still reaches only the readers of the
+forced signal: [forceable.md](forceable.md) shows why, on a toy design.
+
 `make sims` builds them all, and a fault-free one called `golden`.
 
 ## A campaign
