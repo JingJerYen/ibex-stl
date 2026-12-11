@@ -10,6 +10,7 @@
 //
 // Memory map (the same as Ibex's simple_system, so its software runs here):
 //   0x0002_0000 - 0x0002_0fff  control block (see stl_mmio_write in main.cpp)
+//                              and the interrupt inputs of the core, below
 //   0x0010_0000 - 0x001f_ffff  RAM, 1 MiB
 // An access anywhere else is answered with a bus error.
 //
@@ -60,8 +61,10 @@ module stl_tb (
   logic        core_sleep, alert_minor, alert_major_internal, alert_major_bus;
   logic        double_fault_seen;
 
+  logic [31:0] irq_q;
+
   // The core, its configuration and its static inputs are in stl_core.sv.
-  // Interrupts and the debug request are not driven yet.
+  // The debug request is not driven yet.
   stl_core #(
     .BootAddr (RamBase)
   ) u_core (
@@ -85,11 +88,11 @@ module stl_tb (
     .data_rdata_i           (data_rdata),
     .data_err_i             (data_err),
 
-    .irq_software_i         (1'b0),
-    .irq_timer_i            (1'b0),
-    .irq_external_i         (1'b0),
-    .irq_fast_i             (15'b0),
-    .irq_nm_i               (1'b0),
+    .irq_software_i         (irq_q[3]),
+    .irq_timer_i            (irq_q[7]),
+    .irq_external_i         (irq_q[11]),
+    .irq_fast_i             (irq_q[30:16]),
+    .irq_nm_i               (irq_q[31]),
 
     .debug_req_i            (1'b0),
 
@@ -104,6 +107,11 @@ module stl_tb (
   // Memory and control block
   //
   // Both sides grant in the cycle of the request and answer in the next.
+  //
+  // With +bus_wait=<seed> a request is kept waiting for its grant in a part
+  // of the cycles, differently for each seed. Nothing a program computes may
+  // depend on that, and a self-test's signature least of all: it is how the
+  // library is checked against timing it was not written on.
   // ---------------------------------------------------------------------
   logic [31:0] mem [2**RamAddrW];
 
@@ -124,8 +132,33 @@ module stl_tb (
   assign instr_idx = instr_addr[RamAddrW+1:2];
   assign data_idx  = data_addr[RamAddrW+1:2];
 
-  assign instr_gnt = instr_req;
-  assign data_gnt  = data_req;
+  logic        bus_wait_en;
+  logic [31:0] bus_wait_seed, bus_wait_q;
+
+  initial begin
+    bus_wait_seed = 32'h0;
+    bus_wait_en   = $value$plusargs("bus_wait=%d", bus_wait_seed) != 0;
+  end
+
+  always_ff @(posedge clk_i) begin
+    if (!rst_ni) begin
+      bus_wait_q <= bus_wait_seed | 32'h1;  // the generator must not start at 0
+    end else begin
+      // xorshift32
+      automatic logic [31:0] x = bus_wait_q;
+      x ^= x << 13;
+      x ^= x >> 17;
+      x ^= x << 5;
+      bus_wait_q <= x;
+    end
+  end
+
+  assign instr_gnt = instr_req & ~(bus_wait_en & bus_wait_q[3] & bus_wait_q[11]);
+  assign data_gnt  = data_req  & ~(bus_wait_en & bus_wait_q[7] & bus_wait_q[19]);
+
+  logic instr_acc, data_acc;
+  assign instr_acc = instr_req & instr_gnt;
+  assign data_acc  = data_req & data_gnt;
 
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
@@ -134,19 +167,19 @@ module stl_tb (
       data_rvalid  <= 1'b0;
       data_err     <= 1'b0;
     end else begin
-      instr_rvalid <= instr_req;
-      instr_err    <= instr_req & ~in_ram(instr_addr);
-      data_rvalid  <= data_req;
-      data_err     <= data_req & ~(in_ram(data_addr) | in_ctrl(data_addr));
+      instr_rvalid <= instr_acc;
+      instr_err    <= instr_acc & ~in_ram(instr_addr);
+      data_rvalid  <= data_acc;
+      data_err     <= data_acc & ~(in_ram(data_addr) | in_ctrl(data_addr));
     end
   end
 
   always_ff @(posedge clk_i) begin
-    if (instr_req) instr_rdata <= in_ram(instr_addr) ? mem[instr_idx] : '0;
+    if (instr_acc) instr_rdata <= in_ram(instr_addr) ? mem[instr_idx] : '0;
 
     // Nothing is written while the core is in reset: its outputs mean nothing
     // until the reset has taken effect.
-    if (data_req && rst_ni) begin
+    if (data_acc && rst_ni) begin
       data_rdata <= in_ram(data_addr) ? mem[data_idx] : '0;
       if (data_we && in_ram(data_addr)) begin
         for (int unsigned b = 0; b < 4; b++) begin
@@ -156,6 +189,46 @@ module stl_tb (
       if (data_we && in_ctrl(data_addr)) begin
         stl_mmio_write(data_addr & ~CtrlMask, data_wdata);
       end
+    end
+  end
+
+  // ---------------------------------------------------------------------
+  // Interrupts
+  //
+  // The program drives the core's interrupt inputs itself, by writing to the
+  // control block: STL_REG_IRQ sets them from the next cycle on, and
+  // STL_REG_IRQ_LATER sets them IrqLaterCycles cycles after the write, which
+  // gives the program time to go to sleep first. The bits are laid out as in
+  // mip; sw/common/stl_regs.h has the offsets, the bits and the delay, and
+  // has to agree with what is here.
+  // ---------------------------------------------------------------------
+  localparam logic [31:0] RegIrq         = 32'h20;
+  localparam logic [31:0] RegIrqLater    = 32'h24;
+  localparam int unsigned IrqLaterCycles = 64;
+
+  logic        ctrl_we;
+  logic [31:0] ctrl_offset;
+  assign ctrl_we     = data_acc & data_we & in_ctrl(data_addr);
+  assign ctrl_offset = data_addr & ~CtrlMask;
+
+  logic [31:0] irq_later_q;
+  logic [7:0]  irq_later_cnt_q;
+
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      irq_q           <= '0;
+      irq_later_q     <= '0;
+      irq_later_cnt_q <= '0;
+    end else begin
+      if (irq_later_cnt_q != 0) begin
+        irq_later_cnt_q <= irq_later_cnt_q - 1;
+        if (irq_later_cnt_q == 1) irq_q <= irq_later_q;
+      end
+      if (ctrl_we && ctrl_offset == RegIrqLater) begin
+        irq_later_q     <= data_wdata;
+        irq_later_cnt_q <= 8'(IrqLaterCycles);
+      end
+      if (ctrl_we && ctrl_offset == RegIrq) irq_q <= data_wdata;
     end
   end
 

@@ -72,7 +72,8 @@ $(SW_ELF): $(SW_SRCS) sw/common/link.ld sw/common/stl_tb.h FORCE
 #
 #   make expected        write that file again, after a test was changed
 #   make check-expected  fail if it is not what `make expected` would write
-#   make golden          run the library on the fault-free core; it must pass
+#   make golden          run the library on the fault-free core; it must pass,
+#                        and pass again with the bus answering at other times
 GOLDEN_SIM   := $(BUILD)/sim/golden/Vstl_tb
 EXPECTED_DIR := $(BUILD)/sw/stl_expected
 GEN_EXPECTED  = $(PYTHON) scripts/gen_expected.py --sim $(GOLDEN_SIM) \
@@ -83,10 +84,19 @@ expected check-expected:
 	$(MAKE) sw PROG=stl SW_DIR=$(EXPECTED_DIR) EXTRA_CFLAGS=-DSTL_GENERATE_EXPECTED
 	$(GEN_EXPECTED) $(if $(filter check-expected,$@),--check) sw/stl/stl_expected.h
 
+# Seeds for the wait cycles of the testbench's bus (+bus_wait). A signature
+# must not depend on how long the bus takes.
+BUS_WAIT_SEEDS ?= 1 9 31337
+
 golden:
 	$(MAKE) sw PROG=stl
 	$(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl/stl.vmem --quiet | tee $(BUILD)/sw/stl/golden.log
 	@grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl/golden.log
+	@for seed in $(BUS_WAIT_SEEDS); do \
+	  $(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl/stl.vmem +bus_wait=$$seed --quiet \
+	    | grep 'STL END' | tee $(BUILD)/sw/stl/golden.wait.log; \
+	  grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl/golden.wait.log || exit 1; \
+	done
 
 # The fault-injection flow; see flow/stlflow.
 STLFLOW := PYTHONPATH=flow $(PYTHON) -m stlflow --build-dir $(BUILD) --ibex-root $(IBEX_ROOT)

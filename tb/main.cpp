@@ -333,7 +333,15 @@ int main(int argc, char** argv) {
 
     // Settle the model before anything is forced: the first eval initialises
     // the bookkeeping Verilator uses to notice that a force has changed.
+    //
+    // The reset starts high and then falls. A flop with an asynchronous reset
+    // takes it on that edge, and nothing else would do it: the core gates its
+    // own clock while it is in reset, so those flops see no clock edge either.
+    // Without the edge they kept the simulator's initial value, 0, and the
+    // core came out of reset in user mode.
     top->clk_i = 0;
+    top->rst_ni = 1;
+    top->eval();
     top->rst_ni = 0;
     top->eval();
 

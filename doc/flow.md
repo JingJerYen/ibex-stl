@@ -30,8 +30,14 @@ both.
 | `0x0010_0000` - `0x001f_ffff` | RAM, 1 MiB, loaded from the `+vmem=` file |
 | anywhere else | bus error |
 
-A request is granted in the cycle it is made and answered in the next one. The
-interrupts and the debug request are held at 0.
+A request is granted in the cycle it is made and answered in the next one.
+With `+bus_wait=<seed>` the grant is held back in a part of the cycles,
+differently for each seed; `make golden` uses this to check that no signature
+depends on timing. The debug request is held at 0. The interrupts are driven
+by the program itself, through the control block.
+
+The reset starts high and then falls. Ibex gates its own clock while it is in
+reset, so a flop with an asynchronous reset is only reset by that edge.
 
 `tb/main.cpp` drives clock and reset, injects the fault, and receives every
 write to the control block.
@@ -49,6 +55,12 @@ The program reports through it. The registers and values are defined once, in
 | `0x14` | `STATUS` | see below |
 | `0x18` | `TEST_ID` | names the test the next result belongs to |
 | `0x1c` | `TEST_SIG` | logs what that test returned |
+| `0x20` | `IRQ` | drives the core's interrupt inputs from the next cycle on |
+| `0x24` | `IRQ_LATER` | the same, 64 cycles after the write |
+
+A bit of `IRQ` is the interrupt that has that bit in `mip`: 3 software, 7
+timer, 11 external, 16 to 30 the fast ones, and 31 for the non-maskable
+interrupt. The input is high for as long as the bit is set.
 
 | `STATUS` value | means |
 | --- | --- |

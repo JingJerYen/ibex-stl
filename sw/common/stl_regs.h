@@ -27,6 +27,18 @@
 #define STL_REG_STATUS 0x14     // one of the values below
 #define STL_REG_TEST_ID 0x18    // the test the next result belongs to
 #define STL_REG_TEST_SIG 0x1c   // result of that test; logged by the testbench
+#define STL_REG_IRQ 0x20        // the core's interrupt inputs, from the next cycle on
+#define STL_REG_IRQ_LATER 0x24  // the same, but STL_IRQ_LATER_CYCLES cycles from now
+
+// Bits of STL_REG_IRQ and STL_REG_IRQ_LATER. An input is high for as long as
+// its bit is set. The bits are where the interrupt has its bit in mip and
+// mie, and the non-maskable interrupt, which has none, is bit 31.
+#define STL_IRQ_SOFTWARE (1 << 3)
+#define STL_IRQ_TIMER (1 << 7)
+#define STL_IRQ_EXTERNAL (1 << 11)
+#define STL_IRQ_FAST(n) (1 << (16 + (n)))  // n = 0..14
+#define STL_IRQ_NM (1 << 31)
+#define STL_IRQ_LATER_CYCLES 64
 
 // Values of STL_REG_STATUS. Any other value ends the run without a result.
 //
