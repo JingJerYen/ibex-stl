@@ -24,8 +24,10 @@ how tight its window is, and that is the system's choice.
 
 ### A trap handler
 
-A trap during a test is a failure, and the handler reports it. No test takes a
-trap on purpose.
+A trap during a test is a failure, and the handler reports it. The exception:
+`stl_trap` and `stl_irq` take traps on purpose. They put a vector of their own
+into `mtvec` while they run and put the system's back before they return, so
+the system's handler never sees their traps.
 
 Most traps in a campaign are bus errors, raised because the fault made the core
 access an address the testbench does not answer. A system with another memory
@@ -34,9 +36,35 @@ map sees other traps; see [report.md](report.md#the-outcomes).
 ### The caller
 
 - Machine mode, with interrupts off while a test runs. `stl_regfile` uses every
-  register, the stack pointer included.
+  register, the stack pointer included, and `stl_loadstore` points the stack
+  pointer at its own data for a few instructions. A test that works on
+  `mstatus` or `mie` turns interrupts off itself, but a non-maskable interrupt
+  cannot be turned off: one that arrives during `stl_csr`, `stl_trap` or
+  `stl_irq` is lost or makes the test fail.
+- No test is called from a trap handler. `stl_trap` and `stl_irq` raise traps
+  of their own, which would then be traps within a trap.
 - The caller checks the flow counter, as `stl_run()` does.
 - The core is reset once before the library runs.
+
+### What a test changes
+
+Registers of the core that the application may be using. Each test puts them
+back before it returns, with these exceptions:
+
+- `stl_csr` stops `mcycle` and `minstret` while it runs. They come back behind
+  by the length of the test.
+- `stl_trap` and `stl_irq` raise and return from traps, and `stl_csr` writes
+  the Ibex register `cpuctrlsts`. The core's `double_fault_seen_o` output is
+  not raised by any of it, provided the test was not called from a handler.
+
+### The system around `stl_trap` and `stl_irq`
+
+- The two addresses given for bus errors answer a load, a store and a fetch
+  with an error, and a store to them does nothing else.
+- The interrupts that `stl_irq` raises are not pending for any other reason
+  while it runs, and nothing in the system reacts to them by itself.
+- `stl_csr` assumes that three instructions in a row take fewer than 256
+  cycles.
 
 ### The core's configuration and inputs
 
@@ -53,10 +81,16 @@ map sees other traps; see [report.md](report.md#the-outcomes).
   coverage are not comparable with figures from a synthesized netlist.
 - **Two-state simulation, assertions off.** A fault drives the design into
   states its assertions rule out, and they would stop the simulation.
-- **The bus never makes the core wait.** The testbench grants every request at
-  once and answers in the next cycle. The logic that handles a late grant or a
-  late answer is not exercised, so its faults cannot be detected here.
-- **No interrupts and no debug request** are raised by the testbench.
+- **The bus never makes the core wait in a campaign.** The testbench grants
+  every request at once and answers in the next cycle. The logic that handles
+  a late grant is not exercised, so its faults cannot be detected here. The
+  testbench can make the core wait (`+bus_wait`); that is used to check that
+  the signatures do not depend on timing, not for the fault runs.
+- **No debug request** is raised by the testbench. The debug registers and
+  debug mode are not tested: a program cannot get there by itself.
+- **The high address bits never change.** Code and data are in one megabyte,
+  so the bits of the program counter and of the data address above that are
+  the same throughout, and half of their stuck-at faults have no effect.
 - **The fault analysis is conservative**, so faults without effect remain among
   the undetected ones. In particular it cannot judge a bit that the netlist
   ties straight to a constant when that bit is held at the other value.

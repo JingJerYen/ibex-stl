@@ -5,8 +5,10 @@ RISC-V core, together with an open-source flow that measures what the library
 detects: every stuck-at fault in the RTL is injected in simulation, one at a
 time, and the outcome recorded.
 
-**Status: early.** The flow runs end to end; the library has two tests
-(register file, ALU). Faults are injected at RTL level only.
+**Status: early.** The flow runs end to end; the library has eight tests
+(register file, ALU, multiplier and divider, control and status registers,
+exceptions, interrupts, loads and stores, jumps and branches). Faults are
+injected at RTL level only.
 
 ## What is here
 
@@ -77,12 +79,15 @@ if (stl_run(stl_regfile, STL_FLOW_STEP(STL_ID_REGFILE)) != STL_PASS) {
 }
 ```
 
-After changing a test, `make expected` writes its expected signature again.
+Two of the tests need something from the system: `stl_trap` an address that
+answers with a bus error, `stl_irq` a way to raise interrupts. `stl_config.h`
+names both, for the testbench here. After changing it, or a test,
+`make expected` writes the expected signatures again.
 
 ## Documentation
 
 - [doc/library.md](doc/library.md): how a test decides, the expected
-  signatures, the flow counter, adding a test
+  signatures, the flow counter, what each test does, adding a test
 - [doc/flow.md](doc/flow.md): the testbench, the fault list, the simulators,
   a campaign, faults without effect
 - [doc/report.md](doc/report.md): reading the report, what each outcome says

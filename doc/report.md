@@ -3,9 +3,9 @@
 `make report` prints what a campaign found. This page explains the tables, what
 each outcome says about the library, and how to dig further.
 
-The figures used as examples are from the library as it is now, with two tests
-(register file, ALU). They are here to show how to read a report, not as a
-result to quote.
+The figures used as examples are from the library as it is now, with eight
+tests, and with the analysis of faults without effect (`make waive`) run. They
+are here to show how to read a report, not as a result to quote.
 
 ## Getting it
 
@@ -32,9 +32,9 @@ sqlite3 -header -column ../ibex-build/campaign/stl/results.db
 
 ```
 unit          faults  waived    kept      sig     trap     hang abnormal observed   silent
-fetch           4708     791    3917      108      668     1396      163       36     1546
+fetch           4708     791    3917      477      790     1487      154      104      905
 ...
-total          51224   11927   39297     6004     3012     4267      523      226    25265
+total          51224   11927   39297    19862     3405     4964      592      355    10119
 ```
 
 `faults` is every fault of the unit, `waived` the ones the analysis showed to
@@ -45,14 +45,16 @@ exactly one outcome.
 ```
                   -------- all faults --------        ------ without waived ------
 unit               sig   +trap   +hang    +abn         sig   +trap   +hang    +abn
-total            11.72   17.60   25.93   26.95       15.28   22.94   33.80   35.13
+total            38.77   45.42   55.11   56.27       50.54   59.21   71.84   73.35
 ```
 
 Coverage, in percent. The columns add up from left to right: `+trap` is
 signature and trap together, and `+abn` is everything that counts as detected.
-It is given over all faults and over the faults that are not waived. The second
-is the figure to compare between versions of the library; the first shows how
-much the analysis contributes to it.
+It is given over all faults and over the faults that are not waived. The first
+needs no analysis and no argument about it, and is the same on both sides when
+`make waive` was not run. The second is closer to what the library achieves on
+the logic that is there: in this configuration a good part of the RTL's
+signals belong to features that are switched off.
 
 ## The outcomes
 
@@ -77,8 +79,9 @@ for another reason: the fault sent the program down the failure path, or `main`
 returned without a result and the start-up code reported for it.
 
 **trap** needs a handler that reports the trap, which the start-up code here
-has: no test takes a trap on purpose, so any trap is taken for a failure. Look
-at the causes before relying on this column:
+has. The traps that `stl_trap` and `stl_irq` raise on purpose go to handlers of
+their own and are not counted here; any trap that reaches the start-up code is
+taken for a failure. Look at the causes before relying on this column:
 
 ```sql
 SELECT value AS mcause, COUNT(*) FROM result
@@ -121,8 +124,8 @@ FROM result GROUP BY outcome;
 
 | | outputs differ | outputs the same |
 | --- | ---: | ---: |
-| noticed (`sig`, `trap`, `hang`, `abnormal`) | 13,806 | 0 |
-| passed | 226 (`observed`) | 37,192 (`silent`) |
+| noticed (`sig`, `trap`, `hang`, `abnormal`) | 28,823 | 0 |
+| passed | 355 (`observed`) | 22,046 (`silent`) |
 
 A fault that is noticed is always visible, because the report itself goes
 through the outputs: writing a failure instead of a pass, entering the trap
@@ -137,8 +140,10 @@ Either the program never used the logic the fault is in, or it did and the
 effect was lost inside the core, or the fault cannot have an effect at all and
 the analysis could not show it.
 
-This is where coverage is gained: add tests, instructions or operands that use
-the logic. Start with where the faults are:
+This is where coverage is gained, as long as the logic is there to be used:
+add tests, instructions or operands that use it. What is left after that
+belongs to features the configuration switches off, to debug mode, and to
+outputs nothing is connected to. Start with where the faults are:
 
 ```sql
 SELECT f.module, COUNT(*) AS silent
@@ -194,9 +199,9 @@ GROUP BY outcome;
 
 | | at the report | within 1,000 cycles | later |
 | --- | ---: | ---: | ---: |
-| `sig` | 3,462 | 225 | 2,317 |
-| `trap` | 1,094 | 973 | 945 |
-| `abnormal` | 248 | 152 | 123 |
+| `sig` | 14,848 | 573 | 4,441 |
+| `trap` | 1,393 | 957 | 1,055 |
+| `abnormal` | 268 | 174 | 150 |
 
 In the first column the only thing that differed was the report: the fault was
 caught before it showed anywhere else. In the last, the core had been putting
@@ -208,20 +213,25 @@ price of comparing a signature once, at the end of a test.
 ```
 Detected faults by the test that was running
 test             sig     trap     hang abnormal
-1               5170     1108      695       35
-2                471      126       76        5
-other            363     1778     3496      483
+1               5131     1000      613      151
+2                444      142       67        0
+3               3926       27       48        0
+4               7481      225      107        0
+...
+other            282     1890     3519      436
 ```
 
 The program tells the testbench which test it is about to run, and it stops at
 the first one that does not pass, so a fault is counted under the first test
-that catches it. `other` is a run in which no test had been announced yet, or
+that catches it: a test that runs late gets what the ones before it left. The
+numbers are those of `STL_ID_<NAME>` in `stl.h`. `other` is a run in which no
+test had been announced yet, or
 in which the fault changed the number on its way out. Most hangs are there: the
 core stopped working as soon as the fault was injected, and no test can take
 the credit.
 
 ```
-975 results were read from a status word with one wrong bit: 473 FAIL, 22 PASS, 480 TRAP
+1021 results were read from a status word with one wrong bit: 476 FAIL, 545 TRAP
 ```
 
 The status values differ from one another in at least 8 bits, and the testbench
@@ -271,9 +281,9 @@ $B/sim/c36/Vstl_tb +vmem=$B/sw/stl/stl.vmem --quiet \
 ```
 
 ```
-STL INJECT cycle=176 signal=... bit=0 sa=0
-STL SIG cycle=3176 test=1 value=0xa24fcfec
-STL END cycle=3188 result=FAIL test=1 signature=0xa24fcfec obs_hash=... obs=differs obs_first_diff=3176
+STL INJECT cycle=332 signal=... bit=0 sa=0
+STL SIG cycle=3330 test=1 value=0xa24fcfec
+STL END cycle=3342 result=FAIL test=1 signature=0xa24fcfec obs_hash=... obs=differs obs_first_diff=3330
 ```
 
 `STL SIG` is what a test returned: 0 for a pass, otherwise what differed. A

@@ -15,11 +15,13 @@
 //   between them otherwise; no comparison is made on the way.
 //
 // What the caller has to provide
-//   - Machine mode, with interrupts off while a test runs. Some tests use
-//     every register, the stack pointer included.
+//   - Machine mode, with interrupts off while a test runs, and not from a
+//     trap handler. Some tests use every register, the stack pointer
+//     included; some change control and status registers and put them back.
 //   - A watchdog and a handler for unexpected traps. A fault can make a test
 //     hang or trap instead of returning.
 //   - A check of the flow counter, below. stl_run() does it.
+//   - For stl_trap and stl_irq, what stl_config.h asks for.
 //
 // The tests are written in assembly throughout, so that the instructions
 // executed, and with them the signature and the fault coverage, do not depend
@@ -33,6 +35,12 @@
 // One number per test.
 #define STL_ID_REGFILE 1
 #define STL_ID_ALU 2
+#define STL_ID_MULDIV 3
+#define STL_ID_CSR 4
+#define STL_ID_TRAP 5
+#define STL_ID_IRQ 6
+#define STL_ID_LOADSTORE 7
+#define STL_ID_BRANCH 8
 
 // Flow counter
 //
@@ -50,6 +58,12 @@
 
 uint32_t stl_regfile(void);  // register file: every bit, the write decoder, both read ports
 uint32_t stl_alu(void);      // ALU: arithmetic, logic, shifts, comparisons, branches
+uint32_t stl_muldiv(void);   // multiplier and divider: all eight operations
+uint32_t stl_csr(void);      // control and status registers, the two counters
+uint32_t stl_trap(void);     // exceptions, in machine mode and in user mode
+uint32_t stl_irq(void);      // interrupts, wfi; needs a way to raise them, see stl_config.h
+uint32_t stl_loadstore(void);  // loads and stores: every width, offset and alignment
+uint32_t stl_branch(void);   // jumps, branches and the return addresses they leave
 
 extern volatile uint32_t stl_flow;
 

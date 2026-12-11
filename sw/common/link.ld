@@ -21,5 +21,12 @@ SECTIONS {
     . = ALIGN(4);
     _bss_end = .;
   } > ram
+  /* The self-test library's branch test has two pieces of code that it wants
+   * far from the rest and from each other: the jumps between them then use
+   * the high bits of the program counter and of the jump offset. Here they
+   * sit at a third and at two thirds of the RAM, at addresses that have
+   * every bit below the RAM's size at 0 in one and at 1 in the other. */
+  .stl_far_a 0x00155554 : { KEEP(*(.stl_far_a)) } > ram
+  .stl_far_b 0x001aaaa8 : { KEEP(*(.stl_far_b)) } > ram
   _stack_top = ORIGIN(ram) + LENGTH(ram);
 }

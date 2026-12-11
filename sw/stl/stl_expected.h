@@ -10,7 +10,13 @@
 #ifndef STL_EXPECTED_H_
 #define STL_EXPECTED_H_
 
-#define STL_EXPECTED_REGFILE 0x9fbcd8fc
-#define STL_EXPECTED_ALU     0x5a9e2de8
+#define STL_EXPECTED_REGFILE   0x9fbcd8fc
+#define STL_EXPECTED_ALU       0x5a9e2de8
+#define STL_EXPECTED_MULDIV    0x000da2f5
+#define STL_EXPECTED_CSR       0xbb7023f3
+#define STL_EXPECTED_TRAP      0x95b04eff
+#define STL_EXPECTED_IRQ       0x108748b9
+#define STL_EXPECTED_LOADSTORE 0x11d7f933
+#define STL_EXPECTED_BRANCH    0x6e30086c
 
 #endif  // STL_EXPECTED_H_

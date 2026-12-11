@@ -7,7 +7,9 @@
 // Rules for a test, so that its signature is the same wherever it is linked
 // and whoever assembles it:
 //   - Only results of the instructions under test go into the signature:
-//     no addresses, no return addresses, no counters.
+//     no addresses, no return addresses, nothing that depends on how long
+//     something took. Where an address is the result, its difference to the
+//     address it should be goes in, which is 0.
 //   - `.option norvc` throughout. The assembler otherwise picks 16-bit
 //     encodings by itself; a compressed instruction that is meant to be
 //     tested is written as one (c.addi and so on).

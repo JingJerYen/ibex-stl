@@ -21,6 +21,12 @@ struct stl_test {
 static const struct stl_test tests[] = {
     {STL_ID_REGFILE, STL_FLOW_STEP(STL_ID_REGFILE), stl_regfile},
     {STL_ID_ALU, STL_FLOW_STEP(STL_ID_ALU), stl_alu},
+    {STL_ID_MULDIV, STL_FLOW_STEP(STL_ID_MULDIV), stl_muldiv},
+    {STL_ID_CSR, STL_FLOW_STEP(STL_ID_CSR), stl_csr},
+    {STL_ID_TRAP, STL_FLOW_STEP(STL_ID_TRAP), stl_trap},
+    {STL_ID_IRQ, STL_FLOW_STEP(STL_ID_IRQ), stl_irq},
+    {STL_ID_LOADSTORE, STL_FLOW_STEP(STL_ID_LOADSTORE), stl_loadstore},
+    {STL_ID_BRANCH, STL_FLOW_STEP(STL_ID_BRANCH), stl_branch},
 };
 
 #define NUM_TESTS (sizeof(tests) / sizeof(tests[0]))
