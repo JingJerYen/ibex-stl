@@ -237,6 +237,26 @@ Waived faults are injected like any other. Each must come out `silent`; one
 that does not contradicts the analysis, is listed as an error, and makes the
 report exit with a failure.
 
+## An incomplete campaign
+
+A fault can be left without a result: the campaign was interrupted or limited
+to some chunks, a simulator did not behave like the fault-free one and was not
+used, a run ended in a simulation error, or the fault could not be injected.
+
+Such a fault stays in the denominator and counts as not detected. A campaign
+that went wrong in part can then only understate the coverage, never overstate
+it. The report says so before the first table, adds a `no result` column, and
+exits with a failure:
+
+```
+WARNING: 1316 of 51224 faults have no result: 1316 not run.
+They count as not detected, so the figures below are a lower bound and not
+the coverage of the program.
+  simulator c00 was not used: differs from the golden run: ...
+```
+
+Run `make sims` and `make campaign` again; only the missing faults are run.
+
 ## Looking at one fault
 
 Every fault can be run again by hand. Take the simulator from the `chunk`

@@ -13,6 +13,11 @@ Coverage is given twice: over every fault, and over the faults left after
 taking out the ones the analysis found to have no effect (waive.py). Waived
 faults are injected like any other. One that does anything but pass silently
 contradicts the analysis and is listed.
+
+A fault without a result (not run, simulation error, could not be injected)
+stays in the denominator and counts as not detected, so that a campaign that
+went wrong in part can only understate the coverage. The report says so at the
+top and fails.
 """
 
 from __future__ import annotations
@@ -30,6 +35,14 @@ _COLS = [("sig", db.DETECTED_SIGNATURE), ("trap", db.DETECTED_TRAP), ("hang", db
          ("abnormal", db.ABNORMAL_END), ("observed", db.UNDETECTED_OBSERVED),
          ("silent", db.UNDETECTED_SILENT)]
 _RUN = [o for _, o in _COLS]
+# Why a fault has no result. "not_run" is not in the database: it is a fault
+# without a row.
+_NO_RESULT = [("not_run", "not run"), (db.SIM_ERROR, "simulation error"),
+              (db.NOT_INJECTABLE, "could not be injected")]
+
+
+def _no_result(c: Counter) -> int:
+    return sum(c[o] for o, _ in _NO_RESULT)
 
 
 def _pct(n: int, d: int) -> str:
@@ -73,17 +86,29 @@ def report(cfg: Config, name: str, csv_out: Path | None) -> int:
                  sum(waived.values(), Counter())))
 
     print(f"program {name}: {prog[0]} cycles fault-free")
+    total = rows[-1][1]
+    incomplete = _no_result(total)
+    unusable = con.execute("SELECT name, detail FROM chunk WHERE ok = 0 ORDER BY name").fetchall()
+    if incomplete:
+        print()
+        print(f"WARNING: {incomplete} of {sum(total.values())} faults have no result: "
+              + ", ".join(f"{total[o]} {text}" for o, text in _NO_RESULT if total[o]) + ".")
+        print("They count as not detected, so the figures below are a lower bound and not")
+        print("the coverage of the program.")
+        for chunk, detail in unusable:
+            print(f"  simulator {chunk} was not used: {detail}")
     print()
     print("Faults, and what happened to the ones that are not waived")
     head = (f"{'unit':<12}{'faults':>8}{'waived':>8}{'kept':>8}"
-            + "".join(f"{c:>9}" for c, _ in _COLS))
+            + "".join(f"{c:>9}" for c, _ in _COLS) + (f"{'no result':>10}" if incomplete else ""))
     print(head)
     print("-" * len(head))
     for i, (unit, e, k, w) in enumerate(rows):
         if i == len(rows) - 1:
             print("-" * len(head))
         print(f"{unit:<12}{sum(e.values()):>8}{sum(w.values()):>8}{sum(k.values()):>8}"
-              + "".join(f"{k[o]:>9}" for o in _RUN))
+              + "".join(f"{k[o]:>9}" for o in _RUN)
+              + (f"{_no_result(k):>10}" if incomplete else ""))
     print()
     print("Coverage in %, detection mechanisms added up from left to right")
     head = (f"{'':<12}{'-------- all faults --------':>34}{'------ without waived ------':>36}")
@@ -94,8 +119,8 @@ def report(cfg: Config, name: str, csv_out: Path | None) -> int:
     for i, (unit, e, k, w) in enumerate(rows):
         if i == len(rows) - 1:
             print("-" * 82)
-        # Over the faults that were simulated and gave a result.
-        e_run, k_run = sum(e[o] for o in _RUN), sum(k[o] for o in _RUN)
+        # Over every fault, with or without a result.
+        e_run, k_run = sum(e.values()), sum(k.values())
         a, b = _detected(e), _detected(k)
         print(f"{unit:<12}{_pct(a[0], e_run):>10}" + "".join(f"{_pct(n, e_run):>8}" for n in a[1:])
               + f"{_pct(b[0], k_run):>12}" + "".join(f"{_pct(n, k_run):>8}" for n in b[1:]))
@@ -157,14 +182,6 @@ def report(cfg: Config, name: str, csv_out: Path | None) -> int:
     else:
         print("no faults are waived: run `stlflow waive` for the analysis")
 
-    total = rows[-1][1]
-    for key, text in ((db.NOT_INJECTABLE, "could not be injected"),
-                      (db.SIM_ERROR, "ended in a simulation error"), ("not_run", "not run")):
-        if total[key]:
-            print(f"{total[key]} faults {text}; they are not in the percentages")
-    for chunk, detail in con.execute("SELECT name, detail FROM chunk WHERE ok = 0"):
-        print(f"simulator {chunk} was not used: {detail}")
-
     if csv_out:
         with open(csv_out, "w", newline="") as f:
             w = csv.writer(f)
@@ -177,4 +194,4 @@ def report(cfg: Config, name: str, csv_out: Path | None) -> int:
                 "r.detail "
                 "FROM fault f LEFT JOIN result r ON r.fault_id = f.id "
                 "LEFT JOIN waive w ON w.fault_id = f.id ORDER BY f.id"))
-    return 1 if total_w and wrong else 0
+    return 1 if incomplete or (total_w and wrong) else 0

@@ -68,6 +68,9 @@ def _run(cmd: list[str], timeout: float) -> tuple[str, str | None]:
     except subprocess.TimeoutExpired as e:
         out = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
         return out, f"no result after {timeout:.0f} s"
+    except OSError as e:
+        # The simulator is not there or cannot be started.
+        return "", f"cannot run {cmd[0]}: {e.strerror}"
 
 
 def golden_run(cfg: Config, vmem: Path, out_dir: Path) -> Golden:
@@ -241,4 +244,9 @@ def run(cfg: Config, vmem: Path, name: str, jobs: int, only_chunks: list[str] | 
             return 130
     con.commit()
     con.close()
+    if len(usable) != len(chunks):
+        print(f"error: {len(chunks) - len(usable)} of {len(chunks)} simulators could not be "
+              f"used, so their faults have no result. Build them again (`stlflow build`) "
+              f"and run this command once more.", file=sys.stderr)
+        return 1
     return 0

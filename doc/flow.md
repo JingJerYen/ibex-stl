@@ -122,7 +122,9 @@ instances stay together; an array counts once.
    long, and the hashes of its outputs are kept as the reference.
 2. **A check of every simulator.** Each chunk's simulator runs the program
    without a fault and must behave exactly like `golden`: same result, same
-   length, same outputs in every cycle. One that does not is not used.
+   length, same outputs in every cycle. One that does not is not used: its
+   faults get no result, the campaign fails, and the report counts them as not
+   detected.
 3. **One run per fault**, on the simulator of its chunk. The fault is forced
    through VPI and read back to make sure it took.
 
