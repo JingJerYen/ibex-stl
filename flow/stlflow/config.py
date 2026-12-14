@@ -39,6 +39,7 @@ class Config:
     chunk_signals: int
     units: tuple[Unit, ...]
     hang_factor: float
+    monitor_window: tuple[float, float]
     wall_timeout: float
     yosys: str = "yosys"
     analysis_top: str = ""       # module the fault analysis is run on
@@ -85,6 +86,7 @@ def load(path: Path, build: Path | None = None, ibex_root: Path | None = None) -
         chunk_signals=int(faults.get("chunk_signals", 50)),
         units=tuple(Unit(u["name"], tuple(u["prefix"])) for u in faults.get("unit", [])),
         hang_factor=float(campaign.get("hang_factor", 2.0)),
+        monitor_window=tuple(float(x) for x in campaign.get("monitor_window", [0.5, 1.5])),
         wall_timeout=float(campaign.get("wall_timeout", 120)),
         yosys=os.environ.get("YOSYS") or analysis.get("yosys", "yosys"),
         analysis_top=analysis.get("top", ""),

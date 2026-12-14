@@ -15,6 +15,10 @@ Three steps, each resting on the one before:
 
 Results go to a database as they come in, so a campaign that is interrupted
 picks up where it stopped when the same command is run again.
+
+Every run is judged twice: by the program, which is the outcome, and by the
+simulator's model of a monitor outside the core (tb/main.cpp), which is told
+what the fault-free run reported and when.
 """
 
 from __future__ import annotations
@@ -59,6 +63,9 @@ class Golden:
     obs_file: Path
     max_cycles: int
     tests: list[int]    # the tests it reported on, in order
+    monitor: list[str]  # the simulator's options for the monitor; none without tests
+    monitor_min: int | None = None
+    monitor_max: int | None = None
 
 
 def _run(cmd: list[str], timeout: float) -> tuple[str, str | None]:
@@ -81,20 +88,34 @@ def golden_run(cfg: Config, vmem: Path, out_dir: Path) -> Golden:
     if err or not end or end.get("result") != "PASS":
         raise RuntimeError(f"the program does not pass on the golden simulator ({err}):\n{out}")
     cycles = int(end["cycle"])
-    tests = [int(t) for t in re.findall(r"^STL SIG .*\btest=(\d+)", out, re.M)]
-    return Golden(cycles=cycles, signature=end.get("signature"), obs_hash=end["obs_hash"],
-                  obs_file=obs, max_cycles=int(cycles * cfg.hang_factor) + 1000, tests=tests)
+    reports = [(int(c), int(t)) for c, t in
+               re.findall(r"^STL SIG cycle=(\d+) test=(\d+)", out, re.M)]
+    tests = [t for _, t in reports]
+    golden = Golden(cycles=cycles, signature=end.get("signature"), obs_hash=end["obs_hash"],
+                    obs_file=obs, max_cycles=int(cycles * cfg.hang_factor) + 1000, tests=tests,
+                    monitor=[])
+    if reports:
+        # The monitor's window, from how far apart the reports of this run are:
+        # the first counts from reset.
+        at = [0] + [c for c, _ in reports]
+        gaps = [b - a for a, b in zip(at, at[1:])]
+        golden.monitor_min = int(min(gaps) * cfg.monitor_window[0])
+        golden.monitor_max = int(max(gaps) * cfg.monitor_window[1])
+        golden.monitor = ["--monitor-tests", ",".join(map(str, tests)), "--monitor-min",
+                          str(golden.monitor_min), "--monitor-max", str(golden.monitor_max)]
+    return golden
 
 
 def good_run(cfg: Config, chunk: str, vmem: Path, golden: Golden) -> tuple[bool, str]:
     out, err = _run([str(sim_binary(cfg, chunk)), f"+vmem={vmem}", "--quiet", "--obs-ref",
-                     str(golden.obs_file), "--max-cycles", str(golden.max_cycles)],
-                    cfg.wall_timeout)
+                     str(golden.obs_file), "--max-cycles", str(golden.max_cycles),
+                     *golden.monitor], cfg.wall_timeout)
     end = parse_line(out, "END")
     if err or not end:
         return False, err or "no result"
     same = (end.get("result") == "PASS" and int(end["cycle"]) == golden.cycles
-            and end.get("signature") == golden.signature and end.get("obs") == "same")
+            and end.get("signature") == golden.signature and end.get("obs") == "same"
+            and end.get("monitor", "pass") == "pass")
     return same, "" if same else f"differs from the golden run: {end}"
 
 
@@ -120,6 +141,7 @@ def classify(out: str, err: str | None) -> dict:
         "inject_cycle": int(inject["cycle"]),
         # The status word as written, when the simulator read it as something else.
         "detail": f"status={end['status']}" if "status" in end else None,
+        "monitor": end.get("monitor"),
     }
     row["outcome"] = {
         "FAIL": db.DETECTED_SIGNATURE,
@@ -135,7 +157,7 @@ def _fault_run(cfg: Config, vmem: Path, golden: Golden, fault: tuple) -> tuple[i
     out, err = _run([str(sim_binary(cfg, chunk)), f"+vmem={vmem}", "--quiet", "--obs-ref",
                      str(golden.obs_file), "--max-cycles", str(golden.max_cycles),
                      "--inject-signal", signal, "--inject-bit", str(bit), "--inject-type",
-                     str(sa)], cfg.wall_timeout)
+                     str(sa), *golden.monitor], cfg.wall_timeout)
     return fault_id, classify(out, err)
 
 
@@ -156,7 +178,7 @@ def _load_faults(con, manifest: list[dict]) -> bool:
 
 
 _RESULT_COLS = ["outcome", "end_result", "end_cycle", "value", "test", "obs_differs",
-                "obs_first_diff", "inject_cycle", "detail"]
+                "obs_first_diff", "inject_cycle", "detail", "monitor"]
 
 
 def run(cfg: Config, vmem: Path, name: str, jobs: int, only_chunks: list[str] | None,
@@ -174,6 +196,9 @@ def run(cfg: Config, vmem: Path, name: str, jobs: int, only_chunks: list[str] | 
     golden = golden_run(cfg, vmem, out_dir)
     print(f"  {golden.cycles} cycles; a faulty run is cut off at {golden.max_cycles}",
           flush=True)
+    if golden.monitor:
+        print(f"  the monitor wants {len(golden.tests)} reports, each {golden.monitor_min} to "
+              f"{golden.monitor_max} cycles after the one before", flush=True)
 
     sha = hashlib.sha256(vmem.read_bytes()).hexdigest()
     con = db.connect(out_dir / "results.db")
@@ -182,8 +207,9 @@ def run(cfg: Config, vmem: Path, name: str, jobs: int, only_chunks: list[str] | 
         print(f"error: {out_dir / 'results.db'} holds results of a different build of "
               f"'{name}'. Pass --fresh to discard them, or another --name.", file=sys.stderr)
         return 1
-    con.execute("INSERT OR REPLACE INTO program VALUES (?, ?, ?, ?, ?, ?)",
-                (name, sha, golden.cycles, golden.signature, golden.obs_hash, golden.max_cycles))
+    con.execute("INSERT OR REPLACE INTO program VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (name, sha, golden.cycles, golden.signature, golden.obs_hash, golden.max_cycles,
+                 golden.monitor_min, golden.monitor_max))
     con.execute("DELETE FROM test")
     con.executemany("INSERT OR IGNORE INTO test VALUES (?)", [(t,) for t in golden.tests])
     if not _load_faults(con, manifest):

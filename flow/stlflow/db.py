@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS program (
     golden_cycles   INTEGER NOT NULL,
     golden_signature TEXT,
     golden_obs_hash TEXT NOT NULL,
-    max_cycles      INTEGER NOT NULL
+    max_cycles      INTEGER NOT NULL,
+    monitor_min     INTEGER,    -- the window of the monitor that judged the runs
+    monitor_max     INTEGER     -- as well; NULL if the program reports no tests
 );
 CREATE TABLE IF NOT EXISTS test (
     id      INTEGER PRIMARY KEY
@@ -57,7 +59,8 @@ CREATE TABLE IF NOT EXISTS result (
     obs_differs     INTEGER,    -- did the core's outputs ever differ from the golden run
     obs_first_diff  INTEGER,    -- first cycle they did
     inject_cycle    INTEGER,
-    detail          TEXT
+    detail          TEXT,
+    monitor         TEXT        -- the monitor's verdict: pass, or the rule that was broken
 );
 CREATE TABLE IF NOT EXISTS waive (
     fault_id    INTEGER PRIMARY KEY REFERENCES fault(id),
@@ -76,6 +79,8 @@ UNDETECTED_SILENT = "undetected_silent"      # passed, and nothing left the core
 NOT_INJECTABLE = "not_injectable"            # the simulator could not force the bit
 SIM_ERROR = "sim_error"                      # the simulation itself went wrong
 
+DETECTED = [DETECTED_SIGNATURE, DETECTED_TRAP, DETECTED_HANG, ABNORMAL_END]
+
 OUTCOMES = [DETECTED_SIGNATURE, DETECTED_TRAP, DETECTED_HANG, ABNORMAL_END,
             UNDETECTED_OBSERVED, UNDETECTED_SILENT, NOT_INJECTABLE, SIM_ERROR]
 
@@ -92,7 +97,7 @@ def load_waive(con: sqlite3.Connection, rows: list[tuple[str, int, int, str]]) -
 
 # Raised whenever the tables change, so that a database made by an older
 # version of the flow is refused instead of misread.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def connect(path: Path) -> sqlite3.Connection:
