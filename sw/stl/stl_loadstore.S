@@ -18,6 +18,11 @@
 //   5. The 16-bit forms, those relative to the stack pointer included. The
 //      stack pointer points into the test's words for a few instructions, so
 //      the caller must keep interrupts off.
+//   6. Loads of constants from the section .stl_far, which the system puts
+//      far from the rest of the library: the high bits of the address. A
+//      word written and read back would not do here. A wrong address bit
+//      sends both accesses to the same wrong place, and the value comes back
+//      right; a constant that was there before is not at the wrong place.
 //
 // Only addresses the test owns are used, so the signature holds values that
 // came out of memory and nothing else.
@@ -67,10 +72,18 @@
   .endr
 .endm
 
-  .section .bss
+  .section .stl_data, "aw", @nobits
   .balign 4
 stl_loadstore_data:
   .space 4 * WORDS
+
+// After the code that other tests have in this section, so that what the
+// core fetches ahead of their last jump is still inside the section.
+  .section .stl_far.z, "ax"
+  .balign 4
+stl_loadstore_far:
+  .word 0x5ac3961e, 0xa53c69e1, 0x0ff0f00f, 0xc3a5781b
+  .size stl_loadstore_far, . - stl_loadstore_far
 
   .section .text
   .globl stl_loadstore
@@ -208,6 +221,19 @@ stl_loadstore:
   SIG_ACC a0, a4, a1
   SIG_ACC a0, t1, a1
   SIG_ACC a0, t2, a1
+
+  // ---------------------------------------------------------------------
+  // 6. Constants far away
+  // ---------------------------------------------------------------------
+  la   t0, stl_loadstore_far
+  .irp offset, 0, 4, 8, 12
+  lw   a4, \offset(t0)
+  SIG_ACC a0, a4, a1
+  .endr
+  lhu  a4, 6(t0)
+  SIG_ACC a0, a4, a1
+  lbu  a4, 13(t0)
+  SIG_ACC a0, a4, a1
 
   STL_RETURN STL_ID_LOADSTORE, STL_EXPECTED_LOADSTORE
   .size stl_loadstore, . - stl_loadstore

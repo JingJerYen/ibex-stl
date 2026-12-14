@@ -165,7 +165,7 @@
   bltu t2, t0, 1b                  // ... and once more with that value
 .endm
 
-  .section .bss
+  .section .stl_data, "aw", @nobits
   .balign 4
 stl_csr_save:
   .space 4 * 4
@@ -227,11 +227,9 @@ stl_csr:
   // ---------------------------------------------------------------------
   // 3. Counters
   // ---------------------------------------------------------------------
-  csrr t6, mcountinhibit           // t6: mcountinhibit as it was
-  CSR_PATTERNS mcountinhibit
-  li   t0, 5
-  csrw mcountinhibit, t0           // both counters stopped
-
+  // Both counters are stopped before anything else and their values put
+  // aside: a caller that had them stopped gets them back to the count.
+  csrrsi t6, mcountinhibit, 5      // t6: mcountinhibit as it was
   la   t3, stl_csr_save
   csrr t0, mcycle
   sw   t0, 0(t3)
@@ -241,6 +239,10 @@ stl_csr:
   sw   t0, 8(t3)
   csrr t0, minstreth
   sw   t0, 12(t3)
+
+  CSR_PATTERNS mcountinhibit
+  li   t0, 5
+  csrw mcountinhibit, t0           // both counters stopped
 
   CSR_PATTERNS mcycle
   CSR_PATTERNS mcycleh

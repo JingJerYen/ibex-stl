@@ -31,7 +31,7 @@
   SIG_ACC \sig, \t0, \t1
 .endm
 
-  .section .bss
+  .section .stl_data, "aw", @nobits
   .balign 4
 stl_regfile_save:
   .space 4 * 16

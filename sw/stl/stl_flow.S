@@ -5,7 +5,7 @@
 // The flow counter; see stl.h. Only how far it moves matters, so it needs no
 // initial value.
 
-  .section .bss
+  .section .stl_data, "aw", @nobits
   .balign 4
   .globl stl_flow
   .type stl_flow, @object

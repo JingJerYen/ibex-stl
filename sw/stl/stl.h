@@ -22,6 +22,12 @@
 //     hang or trap instead of returning.
 //   - A check of the flow counter, below. stl_run() does it.
 //   - For stl_trap and stl_irq, what stl_config.h asks for.
+//   - A place for two sections. .stl_data is all the memory the tests write
+//     to; they do not use the stack. It goes into RAM and needs no initial
+//     value.
+//     .stl_far is a little code and a few constants, loaded with the rest
+//     of the program, that should be as far from the rest of the library as
+//     the memory allows.
 //
 // The tests are written in assembly throughout, so that the instructions
 // executed, and with them the signature and the fault coverage, do not depend

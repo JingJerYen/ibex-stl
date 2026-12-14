@@ -22,9 +22,14 @@
 
   .option norvc
 
+// A stride is the number of table entries between one partner and the next.
+// A table of n entries gives n / gcd(n, stride) different partners; pairs
+// beyond that would repeat the first ones. The multiplications have 78
+// entries to choose from, the divisions 21 / 7 = 3, a third of the table
+// apart: more of them were tried and detected nothing more.
 #define MUL_PAIRS  6
-#define MUL_STRIDE 11   // table entries between partners; no common factor with the table size
-#define DIV_PAIRS  5
+#define MUL_STRIDE 11
+#define DIV_PAIRS  3
 #define DIV_STRIDE 7
 
 .macro MUL_OPS

@@ -21,12 +21,27 @@ SECTIONS {
     . = ALIGN(4);
     _bss_end = .;
   } > ram
-  /* The self-test library's branch test has two pieces of code that it wants
-   * far from the rest and from each other: the jumps between them then use
-   * the high bits of the program counter and of the jump offset. Here they
-   * sit at a third and at two thirds of the RAM, at addresses that have
-   * every bit below the RAM's size at 0 in one and at 1 in the other. */
-  .stl_far_a 0x00155554 : { KEEP(*(.stl_far_a)) } > ram
-  .stl_far_b 0x001aaaa8 : { KEEP(*(.stl_far_b)) } > ram
-  _stack_top = ORIGIN(ram) + LENGTH(ram);
+  /* The self-test library has two sections of its own.
+   *
+   * .stl_data is all the memory its tests write to. It needs no initial
+   * value and can be anywhere. The two symbols are for the check of the
+   * library (sw/stl_check), not for the library.
+   *
+   * .stl_far is a little code and a few constants, read and never written,
+   * that the library wants far from the rest of itself: jumping there and
+   * loading from there uses the high bits of the program counter and of the
+   * data address. Here it is the last STL_FAR_SIZE bytes of the RAM, where
+   * the address bits below the RAM's size are 1, while the high ones of them
+   * are 0 where the rest of the library is. The stack starts below it, and
+   * everything in between stays in one piece. */
+  .stl_data (NOLOAD) : ALIGN(4) {
+    _stl_data_start = .;
+    KEEP(*(.stl_data))
+    . = ALIGN(4);
+    _stl_data_end = .;
+  } > ram
+  STL_FAR_SIZE = 0x100;
+  .stl_far ORIGIN(ram) + LENGTH(ram) - STL_FAR_SIZE : { KEEP(*(.stl_far)) KEEP(*(.stl_far.z)) } > ram
+  ASSERT(SIZEOF(.stl_far) <= STL_FAR_SIZE, ".stl_far does not fit in STL_FAR_SIZE")
+  _stack_top = ADDR(.stl_far);
 }

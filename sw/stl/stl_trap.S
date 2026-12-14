@@ -32,6 +32,7 @@
 #define CSR_CPUCTRLSTS 0x7c0
 
 #define MSTATUS_MIE 0x8
+#define MSTATUS_MPIE 0x80
 #define MSTATUS_MPP 0x1800
 
 // Registers with a fixed job, besides a0, a1 and a4 of the signature:
@@ -67,7 +68,7 @@
   SIG_ACC a0, a4, a1
 .endm
 
-  .section .bss
+  .section .stl_data, "aw", @nobits
   .balign 4
 stl_trap_save:
   .space 4 * 8
@@ -115,7 +116,10 @@ stl_trap:
   li   a0, 0                       // signature
 
   la   a2, stl_trap_save
-  csrrci a5, mstatus, MSTATUS_MIE
+  // The caller's mstatus is put aside whole: the test folds mstatus into
+  // its signature, so it starts from a value of its own, with interrupts off.
+  li   a5, MSTATUS_MPIE
+  csrrw a5, mstatus, a5
   sw   a5, 0(a2)
   csrrw a5, mie, zero
   sw   a5, 4(a2)

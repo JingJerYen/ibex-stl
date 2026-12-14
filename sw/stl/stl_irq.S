@@ -82,7 +82,7 @@
   SIG_ACC a0, a7, a1
 .endm
 
-  .section .bss
+  .section .stl_data, "aw", @nobits
   .balign 4
 stl_irq_save:
   .space 4 * 6
@@ -146,7 +146,10 @@ stl_irq:
   li   a7, 0
 
   la   a2, stl_irq_save
-  csrrci a5, mstatus, MSTATUS_MIE
+  // The caller's mstatus is put aside whole: the test folds mstatus into
+  // its signature, so it starts from a value of its own, with interrupts off.
+  li   a5, MSTATUS_MPIE
+  csrrw a5, mstatus, a5
   sw   a5, 0(a2)
   csrrw a5, mie, zero
   sw   a5, 4(a2)

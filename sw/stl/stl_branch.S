@@ -15,11 +15,13 @@
 //   2. Every conditional branch taken and not taken, forwards and backwards.
 //   3. The 16-bit jumps and branches, and 32-bit instructions that start in
 //      the middle of a word, as targets and as jumps themselves.
-//   4. Jumps between this function and two pieces of code in sections of
-//      their own, .stl_far_a and .stl_far_b. Where the linker puts them is up
-//      to the system: the further from the rest of the code and from each
-//      other, the more bits of the program counter and of the jump offset the
-//      test reaches. Anywhere will do for the test to pass.
+//   4. A jump to a piece of code in a section of its own, .stl_far, a jal
+//      and a branch there, and a jump back. Where the linker puts the section
+//      is up to the system: the further from the rest of the library, the
+//      more bits of the program counter the test reaches. The jumps there and
+//      back are jalr, which reaches any address, and anywhere will do for the
+//      test to pass. The high bits of a jump offset need no distance: they
+//      are all 0 in a short jump forwards and all 1 in one backwards.
 //
 // The signature gets a number for every place the program passes, in the
 // order it passes them, and for every return address its difference to the
@@ -56,10 +58,11 @@
   MARK \n
 .endm
 
-// Go to `target` with a jal, leaving the return address in ra.
+// Go to `target`, however far it is, leaving the return address in ra.
 .macro FAR_JUMP target
   la   t3, 771f
-  jal  ra, \target
+  la   a5, \target
+  jalr ra, 0(a5)
 771:
 .endm
 
@@ -81,25 +84,25 @@
 773:
 .endm
 
-  .section .stl_far_a, "ax"
+// A jump and a branch from here have the far address as the one they add
+// their offset to.
+  .section .stl_far, "ax"
   .balign 4
-stl_branch_far_a:
+stl_branch_far:
   ARRIVE 0xa1
-  FAR_JUMP stl_branch_far_b
-stl_branch_far_a2:
-  ARRIVE 0xa2
-  FAR_JUMP stl_branch_back2
-  .size stl_branch_far_a, . - stl_branch_far_a
-
-  .section .stl_far_b, "ax"
-  .balign 4
-stl_branch_far_b:
-  ARRIVE 0xb1
-  FAR_JUMP stl_branch_back1
-stl_branch_far_b2:
-  ARRIVE 0xb2
-  FAR_JUMP stl_branch_far_a2
-  .size stl_branch_far_b, . - stl_branch_far_b
+  jal  t0, 12f                     // forwards
+11:
+  MARK 0xa2
+  beq  zero, zero, 13f             // taken
+  addi a0, a0, 1                   // never
+12:
+  CHECK_LINK t0, 11b
+  MARK 0xa3
+  jal  t1, 11b                     // backwards
+  addi a0, a0, 1                   // never
+13:
+  FAR_JUMP stl_branch_back
+  .size stl_branch_far, . - stl_branch_far
 
   .section .text
   .globl stl_branch
@@ -237,12 +240,9 @@ stl_branch:
   // ---------------------------------------------------------------------
   // 4. Far jumps
   // ---------------------------------------------------------------------
-  FAR_JUMP stl_branch_far_a
-stl_branch_back1:
+  FAR_JUMP stl_branch_far
+stl_branch_back:
   ARRIVE 0xc1
-  FAR_JUMP stl_branch_far_b2
-stl_branch_back2:
-  ARRIVE 0xc2
 
   addi ra, t6, 0
   STL_RETURN STL_ID_BRANCH, STL_EXPECTED_BRANCH
