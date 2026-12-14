@@ -17,6 +17,7 @@ injected at RTL level only.
 | `sw/stl/` | the library: one function per test, in assembly |
 | `sw/stl_check/` | a check of the library: every test leaves the caller's registers and memory alone |
 | `sw/common/`, `sw/smoke/` | start-up code and a small program for trying the testbench |
+| `rtl/stl_monitor.sv` | a result monitor for a system: a block outside the core that judges the tests' results |
 | `tb/` | the testbench: one Ibex core (`small` configuration), a RAM, a control block |
 | `flow/stlflow/` | the fault-injection flow |
 | `stl.toml` | its configuration |
@@ -98,6 +99,8 @@ constants that should be far from the rest of the library. See
   a campaign, faults without effect
 - [doc/report.md](doc/report.md): reading the report, what each outcome says
   about the library, looking at single faults
+- [doc/monitor.md](doc/monitor.md): the result monitor block, its protocol and
+  its registers
 - [doc/assumptions.md](doc/assumptions.md): what the library and the coverage
   figures assume about the system, and the limits of the flow
 

@@ -97,6 +97,49 @@ STL END cycle=3188 result=FAIL test=1 signature=0xa24fcfec obs_hash=0x... obs=di
 `BADSTATUS`, or `STOPPED` (the simulation was stopped without a status).
 `Vstl_tb --help` lists the options.
 
+### A second judge: the monitor
+
+`result` is what the program says, and the program runs on the core that has
+the fault. A fault that breaks a test can break the comparison of its result
+as well, or send the program past the tests to the place where it reports a
+pass.
+
+A system can leave the judgement to something the fault does not reach: a
+watchdog or monitor that is sent every result and checks it. `main.cpp` has a
+model of one. It adds nothing to the testbench and asks nothing of the
+program: it watches the writes to `TEST_ID`, `TEST_SIG` and `STATUS` that the
+program makes anyway, and takes for a pass only this:
+
+- every test of its list reports once, in the order of the list;
+- every result is 0;
+- a report comes no sooner than its lower bound and no later than its upper
+  bound after the one before, or after reset for the first;
+- then the program reports a pass, no later than the upper bound after the
+  last result.
+
+The run itself is not changed and ends as the program has it end. The monitor's
+verdict is one more field of the `END` line:
+
+```
+STL END cycle=3083 result=PASS test=1 signature=0x00000000 monitor=count obs_hash=...
+```
+
+| `monitor=` | |
+| --- | --- |
+| `pass` | all of the above |
+| `value` | a result that was not 0 |
+| `order` | a test out of turn, twice, or one too many |
+| `count` | a pass before every test had reported |
+| `early`, `late` | a report, or the pass, outside the window |
+| `nopass` | no rule broken, but no pass either: the program reported a failure or a trap, or nothing |
+
+The list and the window are options of the simulator (`--monitor-tests`,
+`--monitor-min`, `--monitor-max`); without the first there is no monitor. A
+campaign sets them from the fault-free run, below.
+
+`rtl/stl_monitor.sv` is such a monitor as a block of a system, with registers
+of its own; see [monitor.md](monitor.md). The testbench does not use it.
+
 ### The outputs of the core
 
 Every cycle `main.cpp` folds the outputs of `stl_core` into a hash: the two bus
@@ -142,10 +185,15 @@ forced signal: [forceable.md](forceable.md) shows why, on a toy design.
 
 1. **The fault-free run.** The program is run on `golden`. It has to pass. Its
    length sets the cycle limit for the faulty runs, `hang_factor` times as
-   long, and the hashes of its outputs are kept as the reference.
+   long, and the hashes of its outputs are kept as the reference. The tests it
+   reports, in their order, are what the monitor expects of every other run,
+   and the monitor's window is `monitor_window` in `stl.toml` applied to the
+   shortest and the longest time between two of its reports: half the
+   shortest to one and a half times the longest.
 2. **A check of every simulator.** Each chunk's simulator runs the program
    without a fault and must behave exactly like `golden`: same result, same
-   length, same outputs in every cycle. One that does not is not used: its
+   length, same outputs in every cycle, and a pass from the monitor. One that
+   does not is not used: its
    faults get no result, the campaign fails, and the report counts them as not
    detected.
 3. **One run per fault**, on the simulator of its chunk. The fault is forced

@@ -24,9 +24,9 @@ sqlite3 -header -column ../ibex-build/campaign/stl/results.db
 | table | holds |
 | --- | --- |
 | `fault` | one row per fault: `signal`, `bit`, `sa` (0 or 1), `unit`, `module`, `chunk` |
-| `result` | what happened to it: `outcome`, `end_result`, `end_cycle`, `value`, `test`, `obs_differs`, `obs_first_diff`, `detail` |
+| `result` | what happened to it: `outcome`, `end_result`, `end_cycle`, `value`, `test`, `obs_differs`, `obs_first_diff`, `detail`, and `monitor`, the monitor's verdict |
 | `waive` | the faults the analysis found to have no effect, with the `reason` |
-| `program` | the fault-free run: its length and the cycle limit |
+| `program` | the fault-free run: its length, the cycle limit, the monitor's window |
 
 ## The two tables
 
@@ -208,6 +208,68 @@ caught before it showed anywhere else. In the last, the core had been putting
 out something wrong for more than 1,000 cycles. For `sig` that is mostly the
 price of comparing a signature once, at the end of a test.
 
+## Judged by a monitor
+
+Everything above is the run as the program judged it. The simulator judges
+every run a second time, as a monitor outside the core would that is sent each
+test's result: see [flow.md](flow.md#a-second-judge-the-monitor) for its
+rules. The report sets the two side by side:
+
+```
+Judged by a monitor outside the core
+It takes for a pass: every test reported once, in order, with result 0, each
+282 to 91098 cycles after the one before, and then the program's pass.
+Detected faults, of all faults:
+unit          faults   program       %   monitor       %   more
+fetch           4708      2909   61.79      2927   62.17    +18
+decode          5282      3643   68.97      3679   69.65    +36
+...
+total          51224     28860   56.34     28934   56.49    +74
+```
+
+`program` is the four outcomes that count as detected, added up. `monitor` is
+every run the monitor did not pass. The program's pass is one of the things
+the monitor asks for, so it detects all the program does, and `more` is never
+negative.
+
+```
+The 74 faults only the monitor detects passed as the program saw it. The rule they broke:
+  count      31   the program reported a pass before every test had reported
+  value      33   a test's result was not 0, and the program passed all the same
+  early       7   a report sooner than the window allows
+  late        3   a report, or the pass, later than the window allows
+```
+
+These are the faults that broke the judge along with the judged. They are
+among the `observed` ones above: the outputs of the core differed, and the
+program reported a pass.
+
+- **count**: the program left its loop after the first test, or before it,
+  and reported a pass some 3,080 cycles into a run of 129,430.
+- **value**: a result other than 0 was reported, and the program passed all
+  the same. Either the comparison of the result went wrong along with the
+  test: with one bit of the ALU's operation stuck, all eight tests reported a
+  failure and the program still reported a pass. Or no jump was taken any
+  more, and the program fell through the calls and the comparisons to the
+  place where it reports a pass, some hundred cycles after the start.
+- **early**: the reports came in a burst, eight within some hundred cycles.
+- **late**: every result was right, and the run took more than half as long
+  again.
+
+`result.monitor` has the verdict for every fault:
+
+```sql
+SELECT monitor, COUNT(*) FROM result GROUP BY 1 ORDER BY 2 DESC;
+```
+
+`nopass` is a run in which no rule was broken and no pass came: the program
+reported a trap or nothing at all.
+
+What the second set of figures assumes of the system is in
+[assumptions.md](assumptions.md). The window is the part to look at: a monitor
+with a wider one than the campaign's catches fewer of the `early` and `late`
+faults.
+
 ## The rest of the report
 
 ```
@@ -297,6 +359,8 @@ the program is next to it, in `$B/sw/stl/stl.dis`.
   of faults nor the coverage can be compared with gate-level figures.
 - `trap` depends on the memory map, `hang` and `abnormal` on a watchdog outside
   the core. Only `sig` is the library alone.
+- The monitor's figures are those of a model without faults of its own, and
+  with the window the campaign gave it.
 - A fault counted as detected may have been visible for a long time before; see
   above.
 - The analysis that waives faults is conservative, so faults without effect

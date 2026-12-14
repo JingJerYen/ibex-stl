@@ -4,8 +4,8 @@
 the core. The core runs the tests and reports each result to it; the monitor,
 not the core, decides whether the run passed.
 
-It is not yet part of the testbench or of a campaign: see
-[Integration](#integration-not-done-yet) for what is left.
+The fault campaign does not use this block. It judges every run a second time
+with a model that needs no registers: see [In a campaign](#in-a-campaign).
 
 ## Why
 
@@ -179,29 +179,28 @@ make -C tb/monitor
 ends with `PASS` or `FAIL`. It is built with `-Wall`. Output goes to
 `$BUILD/monitor_test`.
 
-## Integration, not done yet
+## In a campaign
 
-1. **Two programs, two directories.** The Makefile builds every `.c` and `.S`
-   in `sw/$(PROG)`, so the two programs cannot both live in `sw/stl`: their
-   `main`s would be linked together. Keep the library in `sw/stl` and move the
-   programs out, for example `sw/app/selfcheck/main.c` (today's
-   `stl_main.c`) and `sw/app/monitored/main.c` (new), with the Makefile
-   building a program from its own directory plus the library.
-2. **The monitored program**: `KeyDiag`, one failing report, `KeyDiagEnd`,
-   then `KeyStart`, every test through `stl_run()` and reported as ID, value,
-   inverse, then `KeyDone`. It does not judge the results.
-3. **Testbench**: instantiate the monitor in `tb/stl_tb.sv` on an address
-   range of its own, outside `u_core.u_top`, with `TestIds` matching the
-   program's tests; bring `alarm_o` and `done_o` out to `tb/main.cpp`. For the
-   monitored program a run ends on the alarm (FAIL), on `done_o` (PASS), or
-   on the cycle limit (TIMEOUT).
-4. **Campaigns and report**: one campaign per program (`--name selfcheck`,
-   `--name monitored`), and a report that shows the two side by side.
-5. **Documents**: the assumptions of use for the monitored figures (an
-   independent monitor that checks as above; its own faults handled by the
-   integrator), and `doc/flow.md` for the two programs.
-6. **Unchanged**: tests return `sig ^ expected`, 0 for a pass; the flow
-   counter stays.
+The testbench has no instance of this block. A campaign answers the question
+the block is for, what a core that judges itself loses, with a model in
+`tb/main.cpp` that watches the reports the program already makes to the
+testbench's control block: each test's number and result, and the final
+status. It checks what this block checks of a run: that every test reports,
+in order, with a pass, and in time. [flow.md](flow.md#a-second-judge-the-monitor)
+has the rules and [report.md](report.md#judged-by-a-monitor) the figures.
+
+The same program is then judged both ways in one run, so the two sets of
+figures differ by the judge and by nothing else.
+
+What the model leaves out is what makes this block fit for a system rather
+than a testbench: registers of its own, the command keys, the inverse of
+every value, diagnostic mode, the alarm on two wires. An earlier integration
+had this block on the testbench's bus with a program written to its protocol.
+Over the 51,224 faults of the campaign it caught every fault the model
+catches and one more, a fault that happened to disturb the computation of the
+inverse. It needed a second program and a second campaign for that, and two
+programs differ in where their code lies, which moved two other faults the
+other way.
 
 ## Related designs
 
