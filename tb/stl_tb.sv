@@ -9,8 +9,9 @@
 // C++ side. Clock and reset are driven from C++.
 //
 // Memory map (the same as Ibex's simple_system, so its software runs here):
-//   0x0002_0000 - 0x0002_0fff  control block (see stl_mmio_write in main.cpp)
-//                              and the interrupt inputs of the core, below
+//   0x0002_0000 - 0x0002_0fff  control block (see stl_mmio_write in main.cpp),
+//                              the interrupt inputs of the core and the write
+//                              guard, below
 //   0x0010_0000 - 0x001f_ffff  RAM, 1 MiB
 // An access anywhere else is answered with a bus error.
 //
@@ -38,6 +39,7 @@ module stl_tb (
 
   import "DPI-C" context function void stl_mmio_write(input int unsigned offset,
                                                       input int unsigned wdata);
+  import "DPI-C" context function void stl_guard_hit(input int unsigned addr);
 
   localparam logic [31:0] RamBase  = 32'h0010_0000;
   localparam int unsigned RamAddrW = 18;  // in words: 1 MiB
@@ -62,6 +64,7 @@ module stl_tb (
   logic        double_fault_seen;
 
   logic [31:0] irq_q;
+  logic [31:0] guard_lo_q, guard_hi_q;
 
   // The core, its configuration and its static inputs are in stl_core.sv.
   // The debug request is not driven yet.
@@ -185,6 +188,9 @@ module stl_tb (
         for (int unsigned b = 0; b < 4; b++) begin
           if (data_be[b]) mem[data_idx][8*b+:8] <= data_wdata[8*b+:8];
         end
+        if (guard_hi_q != '0 && (data_addr < guard_lo_q || data_addr >= guard_hi_q)) begin
+          stl_guard_hit(data_addr);
+        end
       end
       if (data_we && in_ctrl(data_addr)) begin
         stl_mmio_write(data_addr & ~CtrlMask, data_wdata);
@@ -229,6 +235,27 @@ module stl_tb (
         irq_later_cnt_q <= 8'(IrqLaterCycles);
       end
       if (ctrl_we && ctrl_offset == RegIrq) irq_q <= data_wdata;
+    end
+  end
+
+  // ---------------------------------------------------------------------
+  // Write guard
+  //
+  // A program can name a range of the RAM and have every write outside it
+  // reported (stl_guard_hit in main.cpp), until it sets the upper end back to
+  // 0. The write itself is done all the same. The address is that of the bus,
+  // so the guard works in whole words. See sw/common/stl_regs.h.
+  // ---------------------------------------------------------------------
+  localparam logic [31:0] RegGuardLo = 32'h28;
+  localparam logic [31:0] RegGuardHi = 32'h2c;
+
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      guard_lo_q <= '0;
+      guard_hi_q <= '0;
+    end else begin
+      if (ctrl_we && ctrl_offset == RegGuardLo) guard_lo_q <= data_wdata;
+      if (ctrl_we && ctrl_offset == RegGuardHi) guard_hi_q <= data_wdata;
     end
   end
 

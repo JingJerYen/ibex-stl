@@ -29,6 +29,8 @@
 #define STL_REG_TEST_SIG 0x1c   // result of that test; logged by the testbench
 #define STL_REG_IRQ 0x20        // the core's interrupt inputs, from the next cycle on
 #define STL_REG_IRQ_LATER 0x24  // the same, but STL_IRQ_LATER_CYCLES cycles from now
+#define STL_REG_GUARD_LO 0x28   // the write guard, below: first address that may be written
+#define STL_REG_GUARD_HI 0x2c   // the address after the last; 0 switches the guard off
 
 // Bits of STL_REG_IRQ and STL_REG_IRQ_LATER. An input is high for as long as
 // its bit is set. The bits are where the interrupt has its bit in mip and
@@ -39,6 +41,12 @@
 #define STL_IRQ_FAST(n) (1 << (16 + (n)))  // n = 0..14
 #define STL_IRQ_NM (1 << 31)
 #define STL_IRQ_LATER_CYCLES 64
+
+// The write guard. While STL_REG_GUARD_HI is not 0, the testbench reports
+// every write to the RAM that is not inside [STL_REG_GUARD_LO,
+// STL_REG_GUARD_HI) with a line `STL GUARD`. The run goes on. It is how the
+// check of the library (sw/stl_check) finds a test that writes to memory that
+// is not its own.
 
 // Values of STL_REG_STATUS. Any other value ends the run without a result.
 //

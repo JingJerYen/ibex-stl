@@ -115,6 +115,7 @@ struct Run {
     uint32_t status_raw = 0;  // as the program wrote it
     bool have_status = false;
     uint32_t test_id = 0;
+    uint64_t guard_hits = 0;
 } g_run;
 
 // FNV-1a over the bytes of one value.
@@ -320,6 +321,15 @@ extern "C" void stl_mmio_write(unsigned int offset, unsigned int wdata) {
         default:
             break;
     }
+}
+
+// A write to the RAM outside the range the program allowed; see the write
+// guard in stl_tb.sv. Only the first few are printed: a program that has gone
+// wrong can make any number of them.
+extern "C" void stl_guard_hit(unsigned int addr) {
+    if (++g_run.guard_hits <= 8)
+        std::printf("STL GUARD cycle=%" PRIu64 " test=%u addr=0x%08x\n", g_run.cycle,
+                    g_run.test_id, addr);
 }
 
 int main(int argc, char** argv) {
