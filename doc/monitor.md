@@ -1,0 +1,215 @@
+# The result monitor
+
+`rtl/stl_monitor.sv` is a small block that judges the self-tests from outside
+the core. The core runs the tests and reports each result to it; the monitor,
+not the core, decides whether the run passed.
+
+It is not yet part of the testbench or of a campaign: see
+[Integration](#integration-not-done-yet) for what is left.
+
+## Why
+
+The tests run on the core they test, and so does the code that judges them. A
+fault that breaks a test can break that code as well: a comparison that ends in
+a branch is no use when branches do not work. A test can find the fault and
+return a non-zero result, and the caller still report a pass.
+
+Systems deal with this by handing the result to something the core's faults
+cannot reach. A question-and-answer watchdog, as found in safety power-management
+chips, is the usual example: the core must answer correctly, in a time window,
+in sequence, and a result that is not right gives an answer that is not right.
+The monitor does the part of that which matters here: it checks every result,
+the order of the tests and the timing.
+
+## Two ways to use the library
+
+| | self-checked | monitored |
+| --- | --- | --- |
+| who judges | the program, on the core | the monitor |
+| the program | runs the tests, compares each result, stops at the first failure | runs the tests, reports every result to the monitor |
+| the outcome of a run | the status the program writes | the monitor's alarm |
+| stands for a system with | a timing watchdog only | a watchdog or monitor that checks values |
+
+Both use the same tests. The difference between their coverage is what a core
+that judges itself loses.
+
+## The protocol
+
+```
+CMD   <- KeyStart
+for every test, in the order the monitor was built with:
+  ID    <- the test's number
+  VALUE <- its result: 0 if it passed
+  INV   <- ~result
+CMD   <- KeyDone
+```
+
+The result is the one the library's tests return: their signature XORed with
+the expected one, with the flow counter's check ORed in (`stl_run()`), so 0
+means passed.
+
+Sending the inverse as well protects the report on its way. A data bit stuck
+at 0 cannot make a non-zero result read as 0 without breaking the inverse,
+which must then read all ones; a bit stuck at 1 makes the 0 non-zero.
+
+The flow counter is still needed. The monitor sees only what is written. If the
+call of a test is skipped, the register that holds the result may still hold
+the 0 of the test before, and the monitor cannot tell; the flow counter can.
+
+### Registers
+
+Offsets in bytes. The handshake is that of the Ibex data bus: a request is
+granted at once and answered in the next cycle. Writes must be whole, aligned
+words.
+
+| offset | name | | |
+| --- | --- | --- | --- |
+| `0x00` | `CMD` | W | a command key |
+| `0x04` | `ID` | W | number of the test being reported |
+| `0x08` | `VALUE` | W | its result |
+| `0x0c` | `INV` | W | the inverse of its result; completes the report |
+| `0x10` | `STATUS` | R | `[0]` alarm, `[1]` done, `[3:2]` state, `[4]` diagnostic passed |
+| `0x14` | `CAUSE` | R | first cause of the alarm, 0 if none |
+| `0x18` | `FAIL_ID` | R | the ID reported when the alarm was raised |
+| `0x1c` | `FAIL_VALUE` | R | the value that broke the rule |
+| `0x20` | `COUNT` | R | reports accepted in this run |
+
+### Command keys
+
+| key | value | |
+| --- | --- | --- |
+| `KeyStart` | `0x3a5c96e1` | start a run |
+| `KeyDone` | `0xc5a3691e` | end a run; every test must have been reported |
+| `KeyDiag` | `0x6e19a53c` | enter diagnostic mode |
+| `KeyDiagEnd` | `0x91e65ac3` | leave it; clears the alarm only if it was raised |
+
+Any two keys differ in at least 16 bits and each has 16 bits set, so a few
+wrong bits cannot turn one key into another, and neither all zeros nor all
+ones is a key. Any other value written to `CMD` raises the alarm.
+
+### When the alarm is raised
+
+| cause | | |
+| --- | --- | --- |
+| 1 | `BadCmd` | `CMD` written with a value that is not a key |
+| 2 | `Protocol` | a register written out of turn: a report before `KeyStart` or after `KeyDone`, `VALUE` before `ID`, a second `KeyStart`, ... |
+| 3 | `BadWrite` | not all four bytes written |
+| 4 | `BadAddr` | a write to a register that cannot be written, or not aligned |
+| 5 | `NonZero` | a test reported a failure |
+| 6 | `NotInverted` | `INV` is not the inverse of `VALUE` |
+| 7 | `WrongId` | a test out of order, missing, repeated, or one too many |
+| 8 | `TooEarly` | a report completed sooner than `MinCycles` after the previous event |
+| 9 | `Timeout` | no event for `TimeoutCycles`: no start, no report, no end |
+| 10 | `Count` | `KeyDone` before every test was reported |
+| 11 | `DiagMissed` | `KeyDiagEnd` with no alarm to clear |
+
+Events are reset, a command that changes the state, and an accepted report.
+The timer stops once a run is done.
+
+The alarm stays until reset; only diagnostic mode, below, clears it. The first
+cause is kept, with the test ID and value that went with it.
+
+### Outputs
+
+| output | |
+| --- | --- |
+| `alarm_o[1:0]` | `2'b01` while all is well, `2'b10` once the alarm is raised. Take anything but `2'b01` as an alarm, so one wire stuck at either value cannot hide it. |
+| `done_o` | every test reported in order, `KeyDone` accepted, no alarm |
+| `diag_o` | in diagnostic mode |
+
+### Parameters
+
+| parameter | |
+| --- | --- |
+| `NumTests`, `TestIds` | the tests a run must report, in order; `TestIds[0]` first |
+| `MinCycles` | a report sooner than this after the previous event raises the alarm; 0 for no bound |
+| `TimeoutCycles` | cycles without an event before the alarm is raised |
+
+The list of tests is a parameter, not a register: the core under test must
+not be the one to tell the monitor what to expect.
+
+### Diagnostic mode
+
+Before relying on the monitor, software can check that its alarm works:
+
+```
+CMD <- KeyDiag
+ID, VALUE, INV <- a report with a non-zero VALUE     (the alarm must rise)
+CMD <- KeyDiagEnd                                    (clears it; DiagMissed if it did not rise)
+```
+
+Afterwards `STATUS[4]` is set and a run can start. In diagnostic mode reports
+are checked for their value only, not for the order of the tests.
+
+## Faults in the monitor itself
+
+No block can show by itself that it is sound, the monitor no more than the
+core. The monitor is kept outside the fault list: the coverage figures of the
+monitored configuration take it to be independent of the core and working.
+This is an assumption of use. Systems usually make it hold in these ways:
+
+- **Independence**: another chip, clock or supply than the core's, so that
+  one cause does not take out both.
+- **Failing towards an alarm**: the complementary alarm output above; a stuck
+  wire reads as an alarm.
+- **Forced failures**: a deliberate bad report at start-up, or at a fixed
+  interval, to see that the alarm and the reaction to it still work. That is
+  what diagnostic mode is for.
+- **Its own self-test and pinging of the alarm path**: not in this block.
+
+In ISO 26262 terms its faults are latent: they do no harm until the core fails
+as well. The integrator accounts for them in the system's FMEDA.
+
+## Not in this version
+
+- A challenge (the monitor asking a question the answer must depend on). It
+  guards against replaying old answers; with one stuck-at fault at a time, the
+  test IDs and their order do the same here.
+- Pinging or a heartbeat on the alarm path.
+- Redundancy or error codes inside the monitor.
+- A clock of its own, or an interface such as SPI.
+
+## Unit test
+
+```sh
+make -C tb/monitor
+```
+
+`tb/monitor/stl_monitor_tb.sv` runs one case per rule, each from reset, and
+ends with `PASS` or `FAIL`. It is built with `-Wall`. Output goes to
+`$BUILD/monitor_test`.
+
+## Integration, not done yet
+
+1. **Two programs, two directories.** The Makefile builds every `.c` and `.S`
+   in `sw/$(PROG)`, so the two programs cannot both live in `sw/stl`: their
+   `main`s would be linked together. Keep the library in `sw/stl` and move the
+   programs out, for example `sw/app/selfcheck/main.c` (today's
+   `stl_main.c`) and `sw/app/monitored/main.c` (new), with the Makefile
+   building a program from its own directory plus the library.
+2. **The monitored program**: `KeyDiag`, one failing report, `KeyDiagEnd`,
+   then `KeyStart`, every test through `stl_run()` and reported as ID, value,
+   inverse, then `KeyDone`. It does not judge the results.
+3. **Testbench**: instantiate the monitor in `tb/stl_tb.sv` on an address
+   range of its own, outside `u_core.u_top`, with `TestIds` matching the
+   program's tests; bring `alarm_o` and `done_o` out to `tb/main.cpp`. For the
+   monitored program a run ends on the alarm (FAIL), on `done_o` (PASS), or
+   on the cycle limit (TIMEOUT).
+4. **Campaigns and report**: one campaign per program (`--name selfcheck`,
+   `--name monitored`), and a report that shows the two side by side.
+5. **Documents**: the assumptions of use for the monitored figures (an
+   independent monitor that checks as above; its own faults handled by the
+   integrator), and `doc/flow.md` for the two programs.
+6. **Unchanged**: tests return `sig ^ expected`, 0 for a pass; the flow
+   counter stays.
+
+## Related designs
+
+- Question-and-answer watchdogs in safety power-management chips, for example
+  TI TPS65381-Q1 ([SLVA528D](https://ti.com/document-viewer/lit/html/SLVA528D/GUID-4DB6C92A-6916-4A1E-8309-841CE4C6548D)).
+- Fault collection and control units in safety microcontrollers, for example
+  ST's FCCU ([AN6042](https://www.st.com/resource/en/application_note/an6042-sr5-e1-line--fccu-fault-sources-and-reaction-stmicroelectronics.pdf)).
+- AUTOSAR's watchdog manager: alive, deadline and logical supervision of
+  checkpoints ([SWS WatchdogManager](https://www.autosar.org/fileadmin/standards/R23-11/CP/AUTOSAR_CP_SWS_WatchdogManager.pdf)).
+- OpenTitan's alert handler: differential alert signals and pinging of the
+  alert paths ([theory of operation](https://opentitan.org/book/hw/top_earlgrey/ip_autogen/alert_handler/doc/theory_of_operation.html)).
