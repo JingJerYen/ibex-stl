@@ -153,6 +153,7 @@ stl_trap:
   TRAP .2byte 0x0000, 0x0001       // 16 bits of zeros, and a c.nop to fill the word
   TRAP .2byte 0x9ffd, 0x0001       // a 16-bit instruction that RV32 does not have
   TRAP .2byte 0x9c01, 0x0001
+  TRAP .2byte 0x9002, 0x0001       // c.ebreak: a breakpoint like the 32-bit one
   TRAP .word 0x00200073            // uret
   TRAP .word 0x10200073            // sret
   TRAP .word 0x7b200073            // dret, outside debug mode

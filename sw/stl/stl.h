@@ -63,7 +63,7 @@
 #include <stdint.h>
 
 uint32_t stl_regfile(void);  // register file: every bit, the write decoder, both read ports
-uint32_t stl_alu(void);      // ALU: arithmetic, logic, shifts, comparisons, branches
+uint32_t stl_alu(void);      // ALU: arithmetic, logic, shifts, comparisons, branches; 16-bit forms
 uint32_t stl_muldiv(void);   // multiplier and divider: all eight operations
 uint32_t stl_csr(void);      // control and status registers, the two counters
 uint32_t stl_trap(void);     // exceptions, in machine mode and in user mode

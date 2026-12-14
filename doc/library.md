@@ -249,6 +249,17 @@ additions, subtractions, logic operations, shifts and comparisons, in the
 register and the immediate forms, and folds each result in. The outcome of the
 six branch comparisons goes in as bits.
 
+The 16-bit forms of these instructions come last: `c.addi`, `c.li`, `c.lui`,
+`c.slli`, `c.srli`, `c.srai`, `c.andi`, `c.sub`, `c.xor`, `c.or`, `c.and`,
+`c.mv`, `c.add`, `c.addi4spn` and `c.addi16sp`. They are there for the decoder
+that expands a 16-bit instruction, not for the ALU, so each gets a few
+operands only, chosen to have every bit of its immediate and of its register
+numbers at 0 and at 1. The 16-bit loads, stores, jumps and branches are in
+`stl_loadstore` and `stl_branch`, `c.ebreak` is in `stl_trap`. A fault in the
+logic that expands an instruction is inside a `case` statement of the RTL and
+has no signal of its own, so what these instructions detect shows in a
+gate-level campaign rather than in the one on the RTL.
+
 **`stl_muldiv`** runs the four multiplications over pairs from the same table.
 A division takes some forty cycles, so the four divisions get fewer pairs,
 picked for what the divider is made of: a walking one as dividend and as
@@ -296,13 +307,13 @@ The signature gets a number for every place the program passes.
 | test | code, bytes | cycles on the testbench |
 | --- | --- | --- |
 | `stl_regfile` | 11,736 | 3,000 |
-| `stl_alu` | 956 | 60,400 |
+| `stl_alu` | 2,228 | 60,700 |
 | `stl_muldiv` | 708 | 42,700 |
 | `stl_csr` | 5,944 | 12,800 |
-| `stl_trap` | 3,284 | 3,700 |
+| `stl_trap` | 3,328 | 3,700 |
 | `stl_irq` | 1,176 | 3,900 |
 | `stl_loadstore` | 5,264 | 1,800 |
-| `stl_branch` | 2,394 | 600 |
+| `stl_branch` | 2,406 | 600 |
 
 ## The check of the library
 
