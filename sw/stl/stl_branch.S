@@ -14,7 +14,7 @@
 //      register for base and link.
 //   2. Every conditional branch taken and not taken, forwards and backwards.
 //   3. The 16-bit jumps and branches, and 32-bit instructions that start in
-//      the middle of a word, as targets and as jumps themselves.
+//      the middle of a word, as targets and as jumps and branches themselves.
 //   4. A jump to a piece of code in a section of its own, .stl_far, a jal
 //      and a branch there, and a jump back. Where the linker puts the section
 //      is up to the system: the further from the rest of the library, the
@@ -172,6 +172,10 @@ stl_branch:
 
   // ---------------------------------------------------------------------
   // 3. 16-bit jumps and branches, and instructions across a word boundary
+  //
+  // The part starts on a word boundary. Every 16-bit instruction in it moves
+  // what follows by half a word: off the boundary, or back onto it. The
+  // comments say where a 32-bit instruction is in two words.
   // ---------------------------------------------------------------------
   .balign 4
   .option push
@@ -180,14 +184,14 @@ stl_branch:
   .option norvc
   MARK 0x30                        // never
 31:
-  MARK 0x31                        // from here on every 32-bit instruction is in two words
-  jal  t0, 33f
+  MARK 0x31                        // in two words, down to 34
+  jal  t0, 33f                     // forwards, from and to the middle of a word
 32:
   MARK 0x32
   j    34f
 33:
   CHECK_LINK t0, 32b
-  jal  t1, 32b
+  jal  t1, 32b                     // backwards, the same
 34:
   li   a2, 0
   li   a3, 1
@@ -206,7 +210,7 @@ stl_branch:
   .option norvc
   MARK 0x37                        // never
 38:
-  la   a5, 40f
+  la   a5, 40f                     // in two words
   .option rvc
   c.jr a5
 39:
@@ -220,7 +224,7 @@ stl_branch:
   .option norvc
   MARK 0x41                        // never
 42:
-  CHECK_LINK ra, 41b
+  CHECK_LINK ra, 41b               // in two words: c.jalr came to the middle of a word
   .option rvc
   c.jal 44f
 43:
@@ -228,17 +232,21 @@ stl_branch:
   MARK 0x43                        // never
 44:
   CHECK_LINK ra, 43b
+  .option rvc
+  c.nop                            // off the word boundary again
+  .option norvc
   beq  a2, a2, 46f                 // a 32-bit branch from and to the middle of a word
 45:
   MARK 0x45                        // never
 46:
   MARK 0x46
-  .option rvc
-  c.nop                            // back onto a word boundary
   .option pop
 
   // ---------------------------------------------------------------------
   // 4. Far jumps
+  //
+  // Still in the middle of a word: the jump out is in two words, and the
+  // jump back returns to the middle of one. The far code itself is aligned.
   // ---------------------------------------------------------------------
   FAR_JUMP stl_branch_far
 stl_branch_back:
