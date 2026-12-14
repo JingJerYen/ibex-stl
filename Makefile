@@ -46,6 +46,14 @@ SW_DIR := $(BUILD)/sw/$(PROG)
 SW_ELF := $(SW_DIR)/$(PROG).elf
 SW_SRCS := sw/common/crt0.S $(wildcard sw/$(PROG)/*.c sw/$(PROG)/*.S)
 
+# Programs that link the self-test library without being it: they get its
+# tests, and not the program that runs them on the testbench.
+STL_USERS := stl_check
+ifneq ($(filter $(PROG),$(STL_USERS)),)
+SW_SRCS += $(filter-out sw/stl/stl_main.c,$(wildcard sw/stl/*.c sw/stl/*.S))
+EXTRA_CFLAGS += -Isw/stl
+endif
+
 CFLAGS := -march=rv32imc_zicsr -mabi=ilp32 -mcmodel=medany -O2 -g \
           -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns \
           -nostdlib -nostartfiles -static -Wall -Wextra \
@@ -73,7 +81,11 @@ $(SW_ELF): $(SW_SRCS) sw/common/link.ld sw/common/stl_tb.h FORCE
 #   make expected        write that file again, after a test was changed
 #   make check-expected  fail if it is not what `make expected` would write
 #   make golden          run the library on the fault-free core; it must pass,
-#                        and pass again with the bus answering at other times
+#                        and pass again with the bus answering at other times.
+#                        Then the same for sw/stl_check, which calls every test
+#                        and checks that it left the caller's registers and
+#                        memory alone; the testbench's write guard must have
+#                        nothing to report.
 GOLDEN_SIM   := $(BUILD)/sim/golden/Vstl_tb
 EXPECTED_DIR := $(BUILD)/sw/stl_expected
 GEN_EXPECTED  = $(PYTHON) scripts/gen_expected.py --sim $(GOLDEN_SIM) \
@@ -96,6 +108,13 @@ golden:
 	  $(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl/stl.vmem +bus_wait=$$seed --quiet \
 	    | grep 'STL END' | tee $(BUILD)/sw/stl/golden.wait.log; \
 	  grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl/golden.wait.log || exit 1; \
+	done
+	$(MAKE) sw PROG=stl_check
+	@for wait in "" $(addprefix +bus_wait=,$(BUS_WAIT_SEEDS)); do \
+	  $(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl_check/stl_check.vmem $$wait --quiet \
+	    | grep 'STL END\|STL GUARD' | tee $(BUILD)/sw/stl_check/check.log; \
+	  grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl_check/check.log || exit 1; \
+	  ! grep -q 'STL GUARD' $(BUILD)/sw/stl_check/check.log || exit 1; \
 	done
 
 # The fault-injection flow; see flow/stlflow.
