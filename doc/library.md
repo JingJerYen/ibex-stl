@@ -144,10 +144,23 @@ caller whose branch to the failure path does not work. See
 3. Add it to `tests[]` in `stl_main.c`.
 4. `make expected`, and commit the new `stl_expected.h` with the test.
 
+5. Add it to both rounds in `sw/stl_check/stl_check.S`, and run `make golden`.
+
 A test has to leave the callee-saved registers, `sp`, `gp` and `tp` as it found
 them. `stl_regfile` uses every register, so it saves them to a block of its own
 instead of the stack. A test that changes a control and status register puts
 it back before it returns; its file says which ones it touches.
+
+A test writes to no memory but its own, which goes into the section
+`.stl_data`:
+
+```
+  .section .stl_data, "aw", @nobits
+```
+
+It must not rely on what is there when it is called, nor on the state the
+caller left in the control and status registers. `make golden` checks all of
+this; see [below](#the-check-of-the-library).
 
 ## What the system has to tell the library
 
@@ -165,11 +178,60 @@ Without the bus-error addresses that part of `stl_trap` is left out; without
 the interrupt register `stl_irq` is not built. A change here changes the
 signatures: run `make expected` again.
 
-`stl_branch` has two pieces of code in sections of their own, `.stl_far_a` and
-`.stl_far_b`. The linker script decides where they go. `sw/common/link.ld` puts
-them a third and two thirds into the RAM, so that the jumps between them and
-the rest use the high bits of the program counter and of the jump offset. The
-test passes wherever they are.
+## Memory
+
+Besides the usual `.text` and `.rodata`, the library has two sections of its
+own, and the linker script of the system has to place them.
+
+| section | holds | size | where |
+| --- | --- | --- | --- |
+| `.stl_data` | every word the tests write: the registers they put aside, the words `stl_loadstore` works on, the flow counter | 172 bytes | anywhere in RAM; needs no initial value |
+| `.stl_far` | a little code of `stl_branch`, four constants of `stl_loadstore`; read, never written | 184 bytes | with the code, as far from the rest of the library as the memory allows |
+
+The tests do not use the stack, and write nowhere else.
+
+`.stl_far` is there for the high bits of an address. The rest of the library
+sits together, so those bits never change while it runs. A jump to `.stl_far`
+and back changes them in the program counter; a load of a constant from there
+changes them in the data address. The further away the section is, the more
+bits that reaches: best where each address bit that can differ at all is the
+other way round, which in a memory with the library at its start is the end.
+There is no limit to the distance.
+
+It is a part of the program like `.text`: whatever puts the code into memory
+puts this section there as well, and nothing more is asked of the system. One
+thing to know if that is the core itself, copying the program into RAM when it
+starts: a core with a stuck address bit copies the constants to the wrong
+place and reads them back from the same wrong place, so the loads no longer
+say anything about the data address. The test passes all the same.
+
+Where the two sections are does not change a signature. The library passes
+with `.stl_far` right behind the rest, too; it then says nothing about those
+address bits.
+
+`sw/common/link.ld` is the layout on the testbench, which has one RAM of 1 MiB
+for everything:
+
+```
+0x0010_0000  +--------------------------+
+             | .vectors                 |  start-up code's vector table
+0x0010_0100  | .text                    |  start-up code, main, the tests
+             | .rodata                  |  operand tables
+             | .data, .bss              |  of the program around the library
+             | .stl_data      172 bytes |  all the tests write to
+             +--------------------------+
+             |                          |
+             | free                     |  one piece
+             |                          |
+             | stack, growing down      |
+0x001f_ff00  +--------------------------+  _stack_top
+             | .stl_far       256 bytes |  reserved; 184 used
+0x0020_0000  +--------------------------+
+```
+
+The rest of the library is in the first 64 KiB, where address bits 19 to 16
+are 0; in `.stl_far` bits 19 to 8 are 1. Bit 20 and above are the same
+everywhere in this RAM, and no placement changes that.
 
 ## The tests
 
@@ -221,21 +283,51 @@ the one that enabled it.
 **`stl_loadstore`** works on a few words of its own: patterns written and read
 back, stores and loads of every width at each of the four byte offsets, which
 includes the accesses that cross a word boundary, offsets with every bit of
-the immediate at 0 and at 1, and the 16-bit forms.
+the immediate at 0 and at 1, and the 16-bit forms. For the high bits of the
+address it loads constants from `.stl_far`. A word written and read back would
+not do there: a wrong address bit sends both accesses to the same wrong place.
 
 **`stl_branch`** is about where the program goes: `jal` and `jalr` forwards
 and backwards and the return addresses they leave, every conditional branch
 taken and not taken, the 16-bit jumps and branches, 32-bit instructions that
-start in the middle of a word, and the jumps to the two far pieces of code.
+start in the middle of a word, and jumps to the code in `.stl_far` and back.
 The signature gets a number for every place the program passes.
 
 | test | code, bytes | cycles on the testbench |
 | --- | --- | --- |
-| `stl_regfile` | 11,736 | 3,200 |
+| `stl_regfile` | 11,736 | 3,000 |
 | `stl_alu` | 956 | 60,400 |
-| `stl_muldiv` | 708 | 49,900 |
+| `stl_muldiv` | 708 | 42,700 |
 | `stl_csr` | 5,944 | 12,800 |
-| `stl_trap` | 3,280 | 3,700 |
-| `stl_irq` | 1,172 | 3,900 |
-| `stl_loadstore` | 5,112 | 1,800 |
-| `stl_branch` | 2,458 | 600 |
+| `stl_trap` | 3,284 | 3,700 |
+| `stl_irq` | 1,176 | 3,900 |
+| `stl_loadstore` | 5,264 | 1,800 |
+| `stl_branch` | 2,394 | 600 |
+
+## The check of the library
+
+`sw/stl_check/` is a program that checks the library; it is not part of it and
+nothing of it goes into a system. It calls every test twice, the second time
+with every bit of the caller's state the other way round and with the tests in
+the opposite order, and around each call it
+
+- fills `.stl_data` with a pattern, so that a test cannot rely on what was
+  there, on start-up code or on a test before it;
+- gives the callee-saved registers, `gp` and `tp` values of their own, and
+  `mstatus`, `mie`, `mtvec`, `mscratch`, `mepc`, `mcause`, `mtval`,
+  `mcounteren`, `mcountinhibit` and the two counters as well;
+- has the testbench report every write to the RAM outside `.stl_data` (the
+  write guard in [flow.md](flow.md#the-control-block)), which covers the
+  stack;
+- compares afterwards: those registers, `sp`, the control and status
+  registers with `cpuctrlsts` and `mip`, the flow counter, and the result,
+  which has to be a pass whatever state the caller was in.
+
+The counters are compared exactly in the round that has them stopped. In the
+other they run, and must have gone forward by no more than a test can take.
+
+`make golden` runs it after the library itself, with and without bus waits. A
+difference ends the run as a failure, and its `signature` says where:
+`test << 16 | round << 8 | item`, the items being listed at the top of
+`stl_check.S`. A line `STL GUARD` names an address a test should not have
+written to.

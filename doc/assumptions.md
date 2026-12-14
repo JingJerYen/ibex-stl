@@ -44,6 +44,10 @@ map sees other traps; see [report.md](report.md#the-outcomes).
 - No test is called from a trap handler. `stl_trap` and `stl_irq` raise traps
   of their own, which would then be traps within a trap.
 - The caller checks the flow counter, as `stl_run()` does.
+- The linker script places the library's two sections, `.stl_data` in RAM and
+  `.stl_far` as far from the rest of the library as it can; see
+  [library.md](library.md#memory). The tests write to `.stl_data` and to
+  nothing else, the stack included.
 - The core is reset once before the library runs.
 
 ### What a test changes
@@ -52,7 +56,8 @@ Registers of the core that the application may be using. Each test puts them
 back before it returns, with these exceptions:
 
 - `stl_csr` stops `mcycle` and `minstret` while it runs. They come back behind
-  by the length of the test.
+  by the length of the test; if the caller had them stopped, they come back as
+  they were.
 - `stl_trap` and `stl_irq` raise and return from traps, and `stl_csr` writes
   the Ibex register `cpuctrlsts`. The core's `double_fault_seen_o` output is
   not raised by any of it, provided the test was not called from a handler.

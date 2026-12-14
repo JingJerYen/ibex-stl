@@ -32,9 +32,9 @@ sqlite3 -header -column ../ibex-build/campaign/stl/results.db
 
 ```
 unit          faults  waived    kept      sig     trap     hang abnormal observed   silent
-fetch           4708     791    3917      477      790     1487      154      104      905
+fetch           4708     791    3917      493      767     1495      150      109      903
 ...
-total          51224   11927   39297    19862     3405     4964      592      355    10119
+total          51224   11927   39297    19964     3309     5002      577      328    10117
 ```
 
 `faults` is every fault of the unit, `waived` the ones the analysis showed to
@@ -45,7 +45,7 @@ exactly one outcome.
 ```
                   -------- all faults --------        ------ without waived ------
 unit               sig   +trap   +hang    +abn         sig   +trap   +hang    +abn
-total            38.77   45.42   55.11   56.27       50.54   59.21   71.84   73.35
+total            38.97   45.43   55.20   56.33       50.80   59.22   71.95   73.42
 ```
 
 Coverage, in percent. The columns add up from left to right: `+trap` is
@@ -124,8 +124,8 @@ FROM result GROUP BY outcome;
 
 | | outputs differ | outputs the same |
 | --- | ---: | ---: |
-| noticed (`sig`, `trap`, `hang`, `abnormal`) | 28,823 | 0 |
-| passed | 355 (`observed`) | 22,046 (`silent`) |
+| noticed (`sig`, `trap`, `hang`, `abnormal`) | 28,852 | 0 |
+| passed | 328 (`observed`) | 22,044 (`silent`) |
 
 A fault that is noticed is always visible, because the report itself goes
 through the outputs: writing a failure instead of a pass, entering the trap
@@ -199,9 +199,9 @@ GROUP BY outcome;
 
 | | at the report | within 1,000 cycles | later |
 | --- | ---: | ---: | ---: |
-| `sig` | 14,848 | 573 | 4,441 |
-| `trap` | 1,393 | 957 | 1,055 |
-| `abnormal` | 268 | 174 | 150 |
+| `sig` | 14,857 | 592 | 4,515 |
+| `trap` | 1,359 | 910 | 1,040 |
+| `abnormal` | 257 | 172 | 148 |
 
 In the first column the only thing that differed was the report: the fault was
 caught before it showed anywhere else. In the last, the core had been putting
@@ -213,12 +213,12 @@ price of comparing a signature once, at the end of a test.
 ```
 Detected faults by the test that was running
 test             sig     trap     hang abnormal
-1               5131     1000      613      151
-2                444      142       67        0
+1               5199     1117      669      143
+2                446      123       74        0
 3               3926       27       48        0
-4               7481      225      107        0
+4               7481      223      107        0
 ...
-other            282     1890     3519      436
+other            286     1700     3494      429
 ```
 
 The program tells the testbench which test it is about to run, and it stops at
@@ -231,7 +231,7 @@ core stopped working as soon as the fault was injected, and no test can take
 the credit.
 
 ```
-1021 results were read from a status word with one wrong bit: 476 FAIL, 545 TRAP
+1026 results were read from a status word with one wrong bit: 500 FAIL, 526 TRAP
 ```
 
 The status values differ from one another in at least 8 bits, and the testbench
@@ -281,9 +281,9 @@ $B/sim/c36/Vstl_tb +vmem=$B/sw/stl/stl.vmem --quiet \
 ```
 
 ```
-STL INJECT cycle=332 signal=... bit=0 sa=0
-STL SIG cycle=3330 test=1 value=0xa24fcfec
-STL END cycle=3342 result=FAIL test=1 signature=0xa24fcfec obs_hash=... obs=differs obs_first_diff=3330
+STL INJECT cycle=74 signal=... bit=0 sa=0
+STL SIG cycle=3072 test=1 value=0xa24fcfec
+STL END cycle=3084 result=FAIL test=1 signature=0xa24fcfec obs_hash=... obs=differs obs_first_diff=3072
 ```
 
 `STL SIG` is what a test returned: 0 for a pass, otherwise what differed. A

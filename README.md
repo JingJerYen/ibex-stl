@@ -15,6 +15,7 @@ injected at RTL level only.
 | | |
 | --- | --- |
 | `sw/stl/` | the library: one function per test, in assembly |
+| `sw/stl_check/` | a check of the library: every test leaves the caller's registers and memory alone |
 | `sw/common/`, `sw/smoke/` | start-up code and a small program for trying the testbench |
 | `tb/` | the testbench: one Ibex core (`small` configuration), a RAM, a control block |
 | `flow/stlflow/` | the fault-injection flow |
@@ -47,7 +48,7 @@ make sw PROG=smoke    # a program, in ../ibex-build/sw/smoke
 The library on the fault-free core:
 
 ```sh
-make golden           # builds sw/stl and runs it; it has to pass
+make golden           # builds sw/stl and runs it, then checks it with sw/stl_check; both have to pass
 ```
 
 A fault campaign:
@@ -83,6 +84,11 @@ Two of the tests need something from the system: `stl_trap` an address that
 answers with a bus error, `stl_irq` a way to raise interrupts. `stl_config.h`
 names both, for the testbench here. After changing it, or a test,
 `make expected` writes the expected signatures again.
+
+The linker script of the system places two sections: `.stl_data`, the 172
+bytes of RAM the tests write to, and `.stl_far`, 184 bytes of code and
+constants that should be far from the rest of the library. See
+[doc/library.md](doc/library.md#memory).
 
 ## Documentation
 

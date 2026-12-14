@@ -57,10 +57,17 @@ The program reports through it. The registers and values are defined once, in
 | `0x1c` | `TEST_SIG` | logs what that test returned |
 | `0x20` | `IRQ` | drives the core's interrupt inputs from the next cycle on |
 | `0x24` | `IRQ_LATER` | the same, 64 cycles after the write |
+| `0x28` | `GUARD_LO` | first address of the range the write guard allows |
+| `0x2c` | `GUARD_HI` | the address after its last; 0 switches the guard off |
 
 A bit of `IRQ` is the interrupt that has that bit in `mip`: 3 software, 7
 timer, 11 external, 16 to 30 the fast ones, and 31 for the non-maskable
 interrupt. The input is high for as long as the bit is set.
+
+While `GUARD_HI` is not 0, every write to the RAM outside the range is
+reported with a line `STL GUARD cycle=... test=... addr=...`; the write is done
+and the run goes on. `sw/stl_check` uses it to find a test that writes to
+memory that is not its own. Only the first eight are printed.
 
 | `STATUS` value | means |
 | --- | --- |
@@ -192,8 +199,13 @@ sources -> gcc -> .elf -> objcopy -> .bin -> scripts/bin2vmem.py -> .vmem
 ```
 
 The `.vmem` file is what `$readmemh` loads into the RAM: one 32-bit word per
-line. It carries no addresses, so a program is linked to start at the bottom of
-the RAM. `.dis` is the disassembly.
+line, counted from the bottom of the RAM, where a program is linked to start.
+A long run of zeros is left out and the word after it given its address, so a
+program with something at the far end of the RAM stays small. `.dis` is the
+disassembly.
 
 `sw/smoke/` is a small C program for trying the testbench; `sw/stl/` is the
-library.
+library; `sw/stl_check/` checks that the library's tests leave the caller's
+registers and memory alone (see
+[library.md](library.md#the-check-of-the-library)). A program named in
+`STL_USERS` in the Makefile is linked with the library's tests.
