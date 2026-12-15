@@ -2,13 +2,15 @@
 
 A software self-test library (STL) for the [Ibex](https://github.com/lowRISC/ibex)
 RISC-V core, together with an open-source flow that measures what the library
-detects: every stuck-at fault in the RTL is injected in simulation, one at a
-time, and the outcome recorded.
+detects: every stuck-at fault is injected in simulation, one at a time, and
+the outcome recorded. There are two fault lists, each with a flow of its own:
+the signals of the RTL, and the pins of a gate netlist of the core.
 
 **Status: early.** The flow runs end to end; the library has eight tests
 (register file, ALU, multiplier and divider, control and status registers,
-exceptions, interrupts, loads and stores, jumps and branches). Faults are
-injected at RTL level only.
+exceptions, interrupts, loads and stores, jumps and branches). The gate
+netlist is one of generic gates, made with Yosys; there is no cell library
+behind it.
 
 ## What is here
 
@@ -19,7 +21,8 @@ injected at RTL level only.
 | `sw/common/`, `sw/smoke/` | start-up code and a small program for trying the testbench |
 | `rtl/stl_monitor.sv` | a result monitor for a system: a block outside the core that judges the tests' results |
 | `tb/` | the testbench: one Ibex core (`small` configuration), a RAM, a control block |
-| `flow/stlflow/` | the fault-injection flow |
+| `flow/stlflow/` | the fault-injection flow, at RTL level |
+| `flow/stlflow/gate/` | the same at gate level |
 | `stl.toml` | its configuration |
 | `doc/` | the documentation |
 
@@ -29,9 +32,10 @@ injected at RTL level only.
 - [Verilator](https://verilator.org) 5.052 or later
 - A RISC-V GCC that can build `rv32imc` (`riscv64-unknown-elf-gcc` by default)
 - Python 3.11 or later with [pyslang](https://pypi.org/project/pyslang/)
-- For the fault analysis (`make waive`): [Yosys](https://github.com/YosysHQ/yosys)
-  with the [slang frontend](https://github.com/povik/yosys-slang). Both come
-  with the [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build).
+- For the fault analysis (`make waive`) and the gate netlist
+  (`make gate-netlist`): [Yosys](https://github.com/YosysHQ/yosys) with the
+  [slang frontend](https://github.com/povik/yosys-slang). Both come with the
+  [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build).
 
 Everything that is built goes to `../ibex-build`. Set `IBEX_ROOT` and `BUILD`
 to use other places; `VERILATOR`, `CROSS`, `PYTHON` and `YOSYS` name the tools.
@@ -67,6 +71,18 @@ make report     # coverage by unit
 is optional and can be run at any point; the report takes it in when it is
 there. After `make faults`, run `make waive` again.
 
+The same campaign on a gate netlist, with its results under
+`../ibex-build/gate`:
+
+```sh
+make gate-netlist    # synthesise the core to gates (YOSYS=<path to yosys>)
+make gate-faults     # list every pin of every cell and cut the list into chunks
+make gate-sims       # build the simulators: one of the netlist as it is, one per chunk
+make golden          # build the library, if it is not built yet
+make gate-campaign   # inject every fault
+make gate-report     # coverage by unit, and by instance of the RTL hierarchy
+```
+
 ## Using the library
 
 `sw/stl/stl.h` is the interface. Every test is a function that takes no
@@ -97,6 +113,8 @@ constants that should be far from the rest of the library. See
   signatures, the flow counter, what each test does, adding a test
 - [doc/flow.md](doc/flow.md): the testbench, the fault list, the simulators,
   a campaign, faults without effect
+- [doc/gate.md](doc/gate.md): the gate-level flow: the netlist, pins as fault
+  sites, coverage by instance
 - [doc/report.md](doc/report.md): reading the report, what each outcome says
   about the library, looking at single faults
 - [doc/monitor.md](doc/monitor.md): the result monitor block, its protocol and

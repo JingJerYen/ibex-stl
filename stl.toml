@@ -89,6 +89,12 @@ prefix = [
   "u_core.u_top.u_ibex_core.cs_registers_i.u_dscratch1_csr.",
 ]
 
+[gate]
+# The gate-level flow (doc/gate.md) spreads the pins of the netlist over
+# several simulators too. This is the number of pins each one can stick. A
+# simulator gets slower with it, but far less than with forceable signals.
+chunk_sites = 512
+
 [campaign]
 # A faulty run is stopped as hung after this many times the fault-free length.
 hang_factor = 2.0

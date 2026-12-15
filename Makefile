@@ -16,8 +16,12 @@ endif
 
 # One simulator per SIM name. A simulator built with VLT=<file> has the
 # signals that file marks `forceable`; without it nothing can be injected.
+# With NETLIST=<file> the core below the testbench is that gate netlist
+# instead of the RTL, and CELLS=<file> has the models of its cells (doc/gate.md).
 SIM ?= golden
 VLT ?=
+NETLIST ?=
+CELLS ?=
 
 SIM_DIR := $(BUILD)/sim/$(SIM)
 SIM_BIN := $(SIM_DIR)/Vstl_tb
@@ -31,14 +35,24 @@ VFLAGS := --cc --exe --build -j $(VJOBS) --vpi --top-module stl_tb \
           -O3 --x-assign 0 --x-initial 0 --no-assert -Wno-fatal \
           -CFLAGS "-O2 -std=c++17 -I$(abspath sw/common)"
 
-TB_SRCS := tb/stl_core.sv tb/stl_tb.sv tb/main.cpp
+TB_SRCS := tb/stl_tb.sv tb/main.cpp
+ifeq ($(NETLIST),)
+CORE_DEPS := rtl.f tb/stl_core.sv
+CORE_ARGS := -f rtl.f $(VLT) $(abspath tb/stl_core.sv)
+else
+CORE_DEPS := $(NETLIST) $(CELLS)
+CORE_ARGS := $(VLT) $(CORE_DEPS)
+endif
 
 .PHONY: sim
 sim: $(SIM_BIN)
 
-$(SIM_BIN): rtl.f $(TB_SRCS) sw/common/stl_regs.h $(VLT)
+$(SIM_BIN): $(CORE_DEPS) $(TB_SRCS) sw/common/stl_regs.h $(VLT)
 	@mkdir -p $(SIM_DIR)
-	$(VERILATOR) $(VFLAGS) -Mdir $(SIM_DIR) -f rtl.f $(VLT) $(abspath $(TB_SRCS))
+	$(VERILATOR) $(VFLAGS) -Mdir $(SIM_DIR) $(CORE_ARGS) $(abspath $(TB_SRCS))
+	@# The precompiled headers are nearly all of what a build leaves behind,
+	@# about 170 MB, and a campaign has a simulator per chunk.
+	@rm -f $(SIM_DIR)/*.gch
 
 # Software: make sw PROG=smoke
 PROG ?= smoke
@@ -138,6 +152,27 @@ campaign:
 # One row per fault as well: make report REPORT_FLAGS="--csv faults.csv"
 report:
 	$(STLFLOW) report --name $(CAMPAIGN) $(REPORT_FLAGS)
+
+# The same campaign on a gate netlist of the core; see doc/gate.md. Everything
+# it makes is under $(BUILD)/gate. `make gate-netlist` needs Yosys, like waive.
+STLGATE := $(STLFLOW) gate
+
+.PHONY: gate-netlist gate-faults gate-sims gate-campaign gate-report
+gate-netlist:
+	$(STLGATE) netlist
+
+gate-faults:
+	$(STLGATE) faults
+
+gate-sims:
+	$(STLGATE) build
+
+gate-campaign:
+	$(STLGATE) run $(BUILD)/sw/$(CAMPAIGN)/$(CAMPAIGN).vmem --name $(CAMPAIGN) $(RUN_FLAGS)
+
+# One row per instance as well: make gate-report REPORT_FLAGS="--blocks-csv blocks.csv"
+gate-report:
+	$(STLGATE) report --name $(CAMPAIGN) $(REPORT_FLAGS)
 
 .PHONY: FORCE clean
 FORCE:

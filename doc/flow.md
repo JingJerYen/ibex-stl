@@ -15,6 +15,10 @@ the result is in [report.md](report.md).
 
 `stl.toml` configures the flow; `flow/stlflow` is the code, one module per step.
 
+This is the flow at RTL level: a fault site is a bit of a signal. The same
+campaign on a gate netlist, where a fault site is a pin of a cell, is a flow
+of its own; see [gate.md](gate.md).
+
 ## The testbench
 
 `tb/stl_core.sv` is the core alone: one `ibex_top` in the `small`

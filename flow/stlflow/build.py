@@ -20,11 +20,11 @@ def sim_binary(cfg: Config, name: str) -> Path:
     return cfg.sim_dir / name / "Vstl_tb"
 
 
-def _build_one(cfg: Config, name: str, vlt: str | None, threads: int) -> tuple[str, bool]:
+def _build_one(cfg: Config, name: str, variables: dict[str, str],
+               threads: int) -> tuple[str, bool]:
     cmd = ["make", "-C", str(cfg.root), "sim", f"SIM={name}", f"BUILD={cfg.build}",
            f"IBEX_ROOT={cfg.ibex_root}", f"VJOBS={threads}"]
-    if vlt:
-        cmd.append(f"VLT={vlt}")
+    cmd += [f"{k}={v}" for k, v in variables.items() if v]
     log = cfg.sim_dir / f"{name}.build.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     with open(log, "w") as f:
@@ -32,10 +32,19 @@ def _build_one(cfg: Config, name: str, vlt: str | None, threads: int) -> tuple[s
     return name, rc == 0 and sim_binary(cfg, name).exists()
 
 
-def build_all(cfg: Config, jobs: int) -> list[str]:
-    """Build every simulator; returns the names of those that failed."""
-    todo: list[tuple[str, str | None]] = [(GOLDEN, None)]
-    todo += [(c["name"], c["vlt"]) for c in read_manifest(cfg)]
+def build_all(cfg: Config, jobs: int, golden: dict[str, str] | None = None) -> list[str]:
+    """Build every simulator; returns the names of those that failed.
+
+    A chunk of the manifest that names a `netlist` is built from that file
+    and the cell models in `cells` instead of the RTL. `golden` gives the same
+    two for the golden simulator.
+    """
+    def variables(c: dict[str, str]) -> dict[str, str]:
+        return {"VLT": c.get("vlt", ""), "NETLIST": c.get("netlist", ""),
+                "CELLS": c.get("cells", "")}
+
+    todo = [(GOLDEN, variables(golden or {}))]
+    todo += [(c["name"], variables(c)) for c in read_manifest(cfg)]
     cpus = os.cpu_count() or 1
     jobs = max(1, min(jobs or cpus // 4, len(todo)))
     threads = max(1, cpus // jobs)

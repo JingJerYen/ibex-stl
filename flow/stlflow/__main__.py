@@ -38,8 +38,31 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--name", required=True)
     p.add_argument("--csv", type=Path, help="also write one row per fault here")
 
+    # The gate-level flow: the same steps, on a netlist of the core.
+    p = sub.add_parser("gate", help="the gate-level flow; `gate -h` lists its steps")
+    gsub = p.add_subparsers(dest="gate_cmd", required=True)
+    gsub.add_parser("netlist", help="synthesise the core to a gate netlist (needs Yosys)")
+    gsub.add_parser("faults", help="list every pin of every cell and cut the list into chunks")
+    g = gsub.add_parser("build", help="build the golden simulator and one per chunk")
+    g.add_argument("-j", "--jobs", type=int, default=0, help="simulators built at once")
+    g = gsub.add_parser("run", help="run the fault campaign for one program")
+    g.add_argument("vmem", type=Path, help="the program, as a $readmemh file")
+    g.add_argument("--name", help="name of the program in the database (default: file name)")
+    g.add_argument("-j", "--jobs", type=int, default=0, help="simulations run at once")
+    g.add_argument("--chunk", action="append", help="only these chunks (repeatable)")
+    g.add_argument("--limit", type=int, help="at most this many faults per chunk")
+    g.add_argument("--fresh", action="store_true", help="discard earlier results of this name")
+    g = gsub.add_parser("report", help="print the coverage of one program")
+    g.add_argument("--name", required=True)
+    g.add_argument("--csv", type=Path, help="also write one row per fault here")
+    g.add_argument("--blocks-csv", type=Path, help="also write one row per instance here")
+
     args = ap.parse_args(argv)
     cfg = config.load(args.config, args.build_dir, args.ibex_root)
+
+    if args.cmd == "gate":
+        from . import gate
+        return gate.main(cfg, args)
 
     if args.cmd == "faults":
         from . import enumerate as enum

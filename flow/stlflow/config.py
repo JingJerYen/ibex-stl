@@ -54,6 +54,7 @@ class Config:
     analysis_instance: str = ""  # where that module sits below the testbench top
     rewrites: tuple[Rewrite, ...] = ()
     declared: tuple[Declared, ...] = ()
+    gate_chunk_sites: int = 512  # fault sites per simulator of the gate-level flow
     extra: dict = field(default_factory=dict)
 
     @property
@@ -87,6 +88,7 @@ def load(path: Path, build: Path | None = None, ibex_root: Path | None = None) -
     faults = raw.get("faults", {})
     campaign = raw.get("campaign", {})
     analysis = raw.get("analysis", {})
+    gate = raw.get("gate", {})
     build = build or Path(os.environ.get("BUILD", root.parent / "ibex-build"))
     ibex_root = ibex_root or Path(os.environ.get("IBEX_ROOT", root.parent / "ibex"))
     return Config(
@@ -112,4 +114,5 @@ def load(path: Path, build: Path | None = None, ibex_root: Path | None = None) -
                                r["find"], r["replace"]) for r in analysis.get("rewrite", [])),
         declared=tuple(Declared(d["reason"], d["why"], tuple(d["prefix"]))
                        for d in analysis.get("declared", [])),
+        gate_chunk_sites=int(gate.get("chunk_sites", 512)),
     )

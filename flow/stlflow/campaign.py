@@ -152,12 +152,18 @@ def classify(out: str, err: str | None) -> dict:
     return row
 
 
-def _fault_run(cfg: Config, vmem: Path, golden: Golden, fault: tuple) -> tuple[int, dict]:
+def force_signal(signal: str, bit: int, sa: int, chunk: str) -> tuple[str, int, int]:
+    """What the simulator has to force for a fault: here, the faulty bit itself."""
+    return signal, bit, sa
+
+
+def _fault_run(cfg: Config, vmem: Path, golden: Golden, fault: tuple, force) -> tuple[int, dict]:
     fault_id, signal, bit, sa, chunk = fault
+    signal, bit, value = force(signal, bit, sa, chunk)
     out, err = _run([str(sim_binary(cfg, chunk)), f"+vmem={vmem}", "--quiet", "--obs-ref",
                      str(golden.obs_file), "--max-cycles", str(golden.max_cycles),
                      "--inject-signal", signal, "--inject-bit", str(bit), "--inject-type",
-                     str(sa), *golden.monitor], cfg.wall_timeout)
+                     str(value), *golden.monitor], cfg.wall_timeout)
     return fault_id, classify(out, err)
 
 
@@ -182,7 +188,10 @@ _RESULT_COLS = ["outcome", "end_result", "end_cycle", "value", "test", "obs_diff
 
 
 def run(cfg: Config, vmem: Path, name: str, jobs: int, only_chunks: list[str] | None,
-        limit: int | None, fresh: bool = False) -> int:
+        limit: int | None, fresh: bool = False, force=force_signal) -> int:
+    """`force` turns a fault into the bit the simulator forces, and the value.
+    The gate-level flow passes its own: there a fault is a pin of a cell, and
+    what is forced is a bit of the netlist's stuck-at vectors."""
     vmem = vmem.resolve()
     out_dir = campaign_dir(cfg, name)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -248,7 +257,7 @@ def run(cfg: Config, vmem: Path, name: str, jobs: int, only_chunks: list[str] | 
     sql = (f"INSERT OR REPLACE INTO result (fault_id, {', '.join(_RESULT_COLS)}) "
            f"VALUES (?, {', '.join('?' * len(_RESULT_COLS))})")
     with ThreadPoolExecutor(jobs) as pool:
-        futures = [pool.submit(_fault_run, cfg, vmem, golden, f) for f in todo]
+        futures = [pool.submit(_fault_run, cfg, vmem, golden, f, force) for f in todo]
         try:
             for fut in as_completed(futures):
                 fault_id, row = fut.result()
