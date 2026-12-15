@@ -8,7 +8,8 @@
 //
 // The test raises every exception the core can raise by itself, in machine
 // mode and in user mode, and those of the bus if the system has an address
-// that answers with an error (stl_config.h). Its own handler folds what the
+// that answers with an error (stl_config.h): at every byte of that word, and
+// with loads that go on into the word behind it. Its own handler folds what the
 // core recorded into the signature: the cause, the trap value, the status
 // register, and whether the saved address is that of the instruction that
 // trapped. Then it returns behind that instruction.
@@ -39,6 +40,7 @@
 //   t3  where the next trap is expected
 //   t4  where to go on after it
 //   a5  scratch, for the handler too
+//   t6  base register of two accesses that are refused
 //   a2  the block the application's registers are saved in
 
 // `insn` traps. Afterwards, fold the status register the handler's mret left.
@@ -242,6 +244,25 @@ stl_trap:
   TRAP sh  a3, 0(a3)
   TRAP sb  a3, 0(a3)
   csrci mstatus, MSTATUS_MIE
+  // the other bytes of the word: the trap value has the two low bits
+  TRAP lbu a4, 1(a3)
+  TRAP lb  a4, 3(a3)
+  TRAP lhu a4, 2(a3)
+  TRAP sb  a3, 2(a3)
+  TRAP sh  a3, 1(a3)
+  // loads that go on into the next word: the first half is refused
+  TRAP lw  a4, 1(a3)
+  TRAP lw  a4, 3(a3)
+  TRAP lh  a4, 3(a3)
+  // A trap without a trap value, right behind one with an address: nothing
+  // of the address is left in it.
+  TRAP ecall
+  // And the other way round. These two instructions are ones nearly
+  // throughout, and nothing of them shows in the address that is recorded.
+  addi t6, a3, 1
+  TRAP lbu t6, -1(t6)
+  TRAP sb  t6, -1(t6)
+  TRAP ecall
   // an instruction fetch: the trap is at the address itself
   li   t3, \addr
   la   t4, 772f

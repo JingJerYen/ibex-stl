@@ -21,7 +21,8 @@
 //   - A watchdog and a handler for unexpected traps. A fault can make a test
 //     hang or trap instead of returning.
 //   - A check of the flow counter, below. stl_run() does it.
-//   - For stl_trap and stl_irq, what stl_config.h asks for.
+//   - For stl_trap and stl_irq, what stl_config.h asks for. These two and
+//     stl_decode take traps of their own through a vector of their own.
 //   - A place for two sections. .stl_data is all the memory the tests write
 //     to; they do not use the stack. It goes into RAM and needs no initial
 //     value.
@@ -47,6 +48,7 @@
 #define STL_ID_IRQ 6
 #define STL_ID_LOADSTORE 7
 #define STL_ID_BRANCH 8
+#define STL_ID_DECODE 9
 
 // Flow counter
 //
@@ -65,11 +67,12 @@
 uint32_t stl_regfile(void);  // register file: every bit, the write decoder, both read ports
 uint32_t stl_alu(void);      // ALU: arithmetic, logic, shifts, comparisons, branches; 16-bit forms
 uint32_t stl_muldiv(void);   // multiplier and divider: all eight operations
-uint32_t stl_csr(void);      // control and status registers, the two counters
-uint32_t stl_trap(void);     // exceptions, in machine mode and in user mode
-uint32_t stl_irq(void);      // interrupts, wfi; needs a way to raise them, see stl_config.h
+uint32_t stl_csr(void);      // control and status registers, the two counters, instruction timing
+uint32_t stl_trap(void);     // exceptions, in machine mode and in user mode; bus errors
+uint32_t stl_irq(void);      // interrupts, wfi, the non-maskable one; see stl_config.h
 uint32_t stl_loadstore(void);  // loads and stores: every width, offset and alignment
 uint32_t stl_branch(void);   // jumps, branches and the return addresses they leave
+uint32_t stl_decode(void);   // decoder: the encodings next to the valid ones are refused
 
 extern volatile uint32_t stl_flow;
 

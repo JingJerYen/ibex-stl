@@ -17,7 +17,9 @@
 
 // Two addresses at which a load, a store and an instruction fetch are each
 // answered with a bus error, and where a store does no harm. Between them
-// they should have every address bit at 0 and at 1. Used by stl_trap.
+// they should have every address bit at 0 and at 1. Used by stl_trap, which
+// also reads the word behind each: a load that starts in the word before
+// goes on into it. Whether that word answers with an error does not matter.
 #define STL_CFG_BUS_ERROR_ADDR_0 0x55555554
 #define STL_CFG_BUS_ERROR_ADDR_1 0xaaaaaaa8
 

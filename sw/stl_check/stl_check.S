@@ -289,7 +289,9 @@ main:
   ROUND_0 stl_irq, STL_ID_IRQ
   ROUND_0 stl_loadstore, STL_ID_LOADSTORE
   ROUND_0 stl_branch, STL_ID_BRANCH
+  ROUND_0 stl_decode, STL_ID_DECODE
 
+  ROUND_1 stl_decode, STL_ID_DECODE
   ROUND_1 stl_branch, STL_ID_BRANCH
   ROUND_1 stl_loadstore, STL_ID_LOADSTORE
   ROUND_1 stl_irq, STL_ID_IRQ

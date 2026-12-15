@@ -6,7 +6,7 @@ detects: every stuck-at fault is injected in simulation, one at a time, and
 the outcome recorded. There are two fault lists, each with a flow of its own:
 the signals of the RTL, and the pins of a gate netlist of the core.
 
-**Status: early.** The flow runs end to end; the library has eight tests
+**Status: early.** The flow runs end to end; the library has nine tests
 (register file, ALU, multiplier and divider, control and status registers,
 exceptions, interrupts, loads and stores, jumps and branches). The gate
 netlist is one of generic gates, made with Yosys; there is no cell library
@@ -102,7 +102,7 @@ answers with a bus error, `stl_irq` a way to raise interrupts. `stl_config.h`
 names both, for the testbench here. After changing it, or a test,
 `make expected` writes the expected signatures again.
 
-The linker script of the system places two sections: `.stl_data`, the 172
+The linker script of the system places two sections: `.stl_data`, the 200
 bytes of RAM the tests write to, and `.stl_far`, 184 bytes of code and
 constants that should be far from the rest of the library. See
 [doc/library.md](doc/library.md#memory).

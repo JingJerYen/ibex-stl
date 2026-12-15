@@ -222,6 +222,34 @@ stl_loadstore:
   SIG_ACC a0, t1, a1
   SIG_ACC a0, t2, a1
 
+  // The larger offsets. The base is that much below the second word, and
+  // the other side of each access is a 32-bit instruction with offset 4: a
+  // 16-bit store and a 16-bit load that go wrong the same way would agree.
+.macro C_OFFSET base, store, load, offset
+  addi a3, a3, 0x135
+  addi \base, a5, 4 - \offset
+  .option push
+  .option rvc
+  \store a3, \offset(\base)
+  .option pop
+  lw   a4, 4(a5)
+  SIG_ACC a0, a4, a1
+  not  a4, a3
+  sw   a4, 4(a5)
+  .option push
+  .option rvc
+  \load a4, \offset(\base)
+  .option pop
+  SIG_ACC a0, a4, a1
+.endm
+  .irp offset, 32, 64, 96, 124
+  C_OFFSET a2, c.sw, c.lw, \offset
+  .endr
+  .irp offset, 32, 64, 128, 192, 252
+  C_OFFSET sp, c.swsp, c.lwsp, \offset
+  .endr
+  addi sp, t0, 0
+
   // ---------------------------------------------------------------------
   // 6. Constants far away
   // ---------------------------------------------------------------------
@@ -233,6 +261,15 @@ stl_loadstore:
   lhu  a4, 6(t0)
   SIG_ACC a0, a4, a1
   lbu  a4, 13(t0)
+  SIG_ACC a0, a4, a1
+  // and across a word boundary: the address of the second half
+  .irp offset, 1, 7, 10
+  lw   a4, \offset(t0)
+  SIG_ACC a0, a4, a1
+  .endr
+  lhu  a4, 3(t0)
+  SIG_ACC a0, a4, a1
+  lh   a4, 11(t0)
   SIG_ACC a0, a4, a1
 
   STL_RETURN STL_ID_LOADSTORE, STL_EXPECTED_LOADSTORE

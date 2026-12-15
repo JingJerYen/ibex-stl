@@ -212,21 +212,21 @@ seconds, the simulators four to seven minutes, and the campaign about 25
 minutes on a machine with 48 cores. The simulators take 1 GB, the chunks'
 netlists 230 MB.
 
-For the library as it is (129,430 cycles):
+For the library as it is (162,066 cycles):
 
 | | faults | detected | |
 | --- | --- | --- | --- |
-| all faults | 113,240 | 100,567 | 88.81 % |
-| without the 2,074 waived | 111,166 | 100,567 | 90.47 % |
-| all faults, judged by the monitor | 113,240 | 100,699 | 88.93 % |
+| all faults | 113,240 | 101,665 | 89.78 % |
+| without the 2,074 waived | 111,166 | 101,665 | 91.45 % |
+| all faults, judged by the monitor | 113,240 | 101,790 | 89.89 % |
 
-The same program in the RTL flow detects 56.34 % of 51,224 faults, and
-73.46 % of those that are not waived. The two do not contradict
+The same program in the RTL flow detects 56.45 % of 51,224 faults, and
+73.60 % of those that are not waived. The two do not contradict
 each other: a quarter of the RTL's fault list has no hardware behind it or
 counts a net several times, and three quarters of the netlist's faults are in
 logic the RTL has no signal for, most of which the tests exercise well.
 
-The weak blocks are the same in both: the control and status registers (72 %
+The weak blocks are the same in both: the control and status registers (74 %
 of all faults of `cs_registers_i` itself), the prefetch buffer (51 %), and the four debug
 registers, which no program can reach: debug is off, and the analysis cannot
 show that their faults do nothing ([flow.md](flow.md#faults-without-effect)).

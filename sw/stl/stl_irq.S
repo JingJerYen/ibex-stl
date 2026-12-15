@@ -16,7 +16,8 @@
 //   4. All of them pending and one enabled: that one is taken.
 //   5. In user mode an enabled interrupt is taken whatever mstatus says.
 //   6. wfi sleeps until an interrupt is pending, and does not sleep if one is.
-//   7. The non-maskable interrupt, and what its return puts back.
+//   7. The non-maskable interrupt, and what its return puts back. Its
+//      handler writes mepc, mcause and mstatus and reads them back first.
 // The handler folds into the signature which vector was entered, the cause,
 // the status register, and whether the saved address is the expected one.
 //
@@ -48,6 +49,7 @@
 //   a7  how often the handler has run
 //   t3  where the next interrupt is expected; 0 if that cannot be told
 //   t5  scratch of the handler
+//   t6, t0, t1  scratch of the handler of the non-maskable interrupt
 
 // Raise the interrupts in a6 and wait until the core shows them pending.
 .macro RAISE
@@ -103,9 +105,48 @@ stl_irq_stubs:
   .set stl_irq_n, 0
   .rept 32
   li   a5, stl_irq_n
+#ifdef STL_CFG_IRQ_NMI
+  .if stl_irq_n == 31
+  j    stl_irq_nmi
+  .else
   j    stl_irq_handler
+  .endif
+#else
+  j    stl_irq_handler
+#endif
   .set stl_irq_n, stl_irq_n + 1
   .endr
+
+#ifdef STL_CFG_IRQ_NMI
+// The non-maskable interrupt. Until its mret the core holds aside what mepc,
+// mcause and the stacked part of mstatus were before, and the three
+// registers are written like at any other time: zeros and ones go in and
+// come out, with nothing of the values held aside in them.
+stl_irq_nmi:
+  csrr t5, mepc
+  csrr t6, mcause
+  csrr t0, mstatus
+  li   t1, -1
+  .irp csr, mepc, mcause
+  csrw \csr, zero
+  csrr a4, \csr
+  SIG_ACC a0, a4, a1
+  csrw \csr, t1
+  csrr a4, \csr
+  SIG_ACC a0, a4, a1
+  .endr
+  li   t1, MSTATUS_MPIE | MSTATUS_MPP
+  csrc mstatus, t1
+  csrr a4, mstatus
+  SIG_ACC a0, a4, a1
+  csrs mstatus, t1
+  csrr a4, mstatus
+  SIG_ACC a0, a4, a1
+  csrw mstatus, t0
+  csrw mcause, t6
+  csrw mepc, t5
+  j    stl_irq_handler
+#endif
 
 stl_irq_handler:
   SIG_ACC a0, a5, a1               // the vector

@@ -177,13 +177,13 @@ this; see [below](#the-check-of-the-library).
 
 ## What the system has to tell the library
 
-Six of the tests need nothing from outside the core. Two need something from
+Seven of the tests need nothing from outside the core. Two need something from
 the system, and `stl_config.h` is where it is named. The file in the repository
 describes the testbench.
 
 | | used by | for |
 | --- | --- | --- |
-| `STL_CFG_BUS_ERROR_ADDR_0`, `_1` | `stl_trap` | two addresses that answer a load, a store and a fetch with a bus error |
+| `STL_CFG_BUS_ERROR_ADDR_0`, `_1` | `stl_trap` | two addresses that answer a load, a store and a fetch with a bus error; the word behind each is read as well |
 | `STL_CFG_IRQ_REG`, `STL_CFG_IRQ_LATER_REG` | `stl_irq` | a register that raises the core's interrupts, at once and after a delay |
 | `STL_CFG_IRQ_MASK`, `STL_CFG_IRQ_NMI` | `stl_irq` | which interrupts it can raise |
 
@@ -198,7 +198,7 @@ own, and the linker script of the system has to place them.
 
 | section | holds | size | where |
 | --- | --- | --- | --- |
-| `.stl_data` | every word the tests write: the registers they put aside, the words `stl_loadstore` works on, the flow counter | 172 bytes | anywhere in RAM; needs no initial value |
+| `.stl_data` | every word the tests write: the registers they put aside, the words `stl_loadstore` works on, the flow counter | 200 bytes | anywhere in RAM; needs no initial value |
 | `.stl_far` | a little code of `stl_branch`, four constants of `stl_loadstore`; read, never written | 184 bytes | with the code, as far from the rest of the library as the memory allows |
 
 The tests do not use the stack, and write nowhere else.
@@ -231,7 +231,7 @@ for everything:
 0x0010_0100  | .text                    |  start-up code, main, the tests
              | .rodata                  |  operand tables
              | .data, .bss              |  of the program around the library
-             | .stl_data      172 bytes |  all the tests write to
+             | .stl_data      200 bytes |  all the tests write to
              +--------------------------+
              |                          |
              | free                     |  one piece
@@ -279,36 +279,62 @@ picked for what the divider is made of: a walking one as dividend and as
 divisor, all-ones and alternating dividends, division by zero and the signed
 overflow.
 
-**`stl_csr`** has three parts. The registers that hold a constant in this
+**`stl_csr`** has four parts. The registers that hold a constant in this
 configuration are read, the writable ones after an attempt to write them. The
 registers that hold state get patterns through each of the six CSR
-instructions and are read back. The two counters are stopped, written and
-read, and then made to count from 2^k - 1 for every k, which carries through
-exactly k bits. `minstret` counts instructions, so every bit of the result
-goes into the signature. `mcycle` counts cycles, and how many cycles three
-instructions take differs from system to system: its result goes in from bit
-8 upwards, on the assumption that they take fewer than 256.
+instructions and are read back; `mscratch`, which has all 32 bits, also gets
+every combination of a held bit and an operand bit through the set and the
+clear form. The two counters are stopped, written and read, and then made to
+count from 2^k - 1 for every k, which carries through exactly k bits. Last,
+every register that holds state is filled with ones; the registers that read
+0 are read then, and each of the others while it alone holds 0. A read that
+returns something of a register it was not for shows there.
+
+`minstret` counts instructions, so it is read while it counts. An
+instruction that writes a counter next to it is counted like any other.
+
+`mcycle` counts cycles, and how long an instruction takes is not the same in
+every system: a fetch waits for the memory. What does not depend on the
+memory is an instruction the core has fetched already. The test puts three
+divisions in front of the instructions it times. They take over a hundred
+cycles, in which the core fetches the next three words and holds them; the
+instructions in those words then follow one another without a fetch in
+between. The counter is let go by the first and stopped by the last of them,
+so it counts for exactly one cycle, or for the cycles of the one instruction
+in between. That is how the carries of `mcycle` are tested, and it is a
+measurement as well: an addition, the four multiplications, three divisions, a
+branch that is not taken and register writes of both kinds, those the core
+starts over after and those it does not, each have to take the number of
+cycles they take in a fault-free core. The test assumes that a fetch takes
+fewer than 32 cycles, and that its code starts at a multiple of four, which
+the file sees to.
 
 **`stl_trap`** raises every exception the core can raise by itself, in machine
 mode and in user mode, and the bus errors if the system has an address for
 them. It takes over the trap vector for this. Its handler folds in the cause,
 the trap value, the status register, and the difference between the saved
 address and the address of the instruction that was meant to trap, and returns
-behind that instruction.
+behind that instruction. The bus errors are raised at every byte of the word
+at each address, and by loads that go on into the next word. Around them are
+traps that record no value, and accesses by instructions that are ones nearly
+throughout: what the core records for a trap is that trap's alone.
 
 **`stl_irq`** raises the core's interrupts through the register named in
 `stl_config.h` and takes them with a handler of its own: each one alone, all
 at once in the order of their priority, with and without their enable bits,
 in user mode, as the wake-up of `wfi`, and the non-maskable one with what its
-return restores. The handler folds in which vector was entered, the cause, the
+return restores. Inside the handler of the non-maskable interrupt `mepc`,
+`mcause` and `mstatus` are written and read back: the core holds their former
+values aside then, and none of that may show in what is written. The handler folds in which vector was entered, the cause, the
 status register, and whether the interrupt was taken at the instruction after
 the one that enabled it.
 
 **`stl_loadstore`** works on a few words of its own: patterns written and read
 back, stores and loads of every width at each of the four byte offsets, which
 includes the accesses that cross a word boundary, offsets with every bit of
-the immediate at 0 and at 1, and the 16-bit forms. For the high bits of the
-address it loads constants from `.stl_far`. A word written and read back would
+the immediate at 0 and at 1, and the 16-bit forms with offsets up to their
+largest. For the high bits of the address it loads constants from `.stl_far`,
+some of them across a word boundary. A word written and read back would
 not do there: a wrong address bit sends both accesses to the same wrong place.
 
 **`stl_branch`** is about where the program goes: `jal` and `jalr` forwards
@@ -317,16 +343,37 @@ taken and not taken, the 16-bit jumps and branches, 32-bit instructions that
 start in the middle of a word, and jumps to the code in `.stl_far` and back.
 The signature gets a number for every place the program passes.
 
+**`stl_decode`** is about what the decoder refuses. A test of the valid
+instructions shows that each of them is recognised; it does not show that
+nothing else is. This test executes some six hundred encodings that are not
+instructions of this configuration, each one bit or one field away from one
+that is: the major opcodes RV32IMC does not use, function codes that an
+opcode does not have, the privileged instructions with a wrong bit, the
+addresses next to every control and status register, and the 16-bit
+encodings that are reserved. Each must raise an illegal-instruction
+exception. The handler folds in the cause, the trap value, which is the
+encoding itself, and the distance from the trap before, which says that
+every encoding trapped and none was skipped. `fence` and `fence.i`, which
+are valid and do nothing here, follow, and a row of trapping instructions
+over which `minstret` must not count. The test takes over the trap vector
+like `stl_trap` does.
+
 | test | code, bytes | cycles on the testbench |
 | --- | --- | --- |
-| `stl_regfile` | 11,736 | 3,000 |
+| `stl_regfile` | 11,736 | 3,100 |
 | `stl_alu` | 2,228 | 60,700 |
 | `stl_muldiv` | 708 | 42,700 |
-| `stl_csr` | 5,944 | 12,800 |
-| `stl_trap` | 3,328 | 3,700 |
-| `stl_irq` | 1,176 | 3,900 |
-| `stl_loadstore` | 5,264 | 1,800 |
+| `stl_csr` | 8,032 | 25,700 |
+| `stl_trap` | 4,392 | 5,100 |
+| `stl_irq` | 1,176 | 4,100 |
+| `stl_loadstore` | 5,964 | 2,100 |
 | `stl_branch` | 2,406 | 600 |
+| `stl_decode` | 3,016 | 18,100 |
+
+The vector tables and handlers of `stl_trap`, `stl_irq` and `stl_decode` come
+on top, some 1,300 bytes, and what the alignment of the three tables to 256
+bytes leaves empty. From the first test to the last it is 162,100 cycles on
+the testbench.
 
 ## The check of the library
 

@@ -27,6 +27,7 @@ static const struct stl_test tests[] = {
     {STL_ID_IRQ, STL_FLOW_STEP(STL_ID_IRQ), stl_irq},
     {STL_ID_LOADSTORE, STL_FLOW_STEP(STL_ID_LOADSTORE), stl_loadstore},
     {STL_ID_BRANCH, STL_FLOW_STEP(STL_ID_BRANCH), stl_branch},
+    {STL_ID_DECODE, STL_FLOW_STEP(STL_ID_DECODE), stl_decode},
 };
 
 #define NUM_TESTS (sizeof(tests) / sizeof(tests[0]))

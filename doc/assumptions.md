@@ -43,9 +43,9 @@ after a test has failed. Those figures assume:
 ### A trap handler
 
 A trap during a test is a failure, and the handler reports it. The exception:
-`stl_trap` and `stl_irq` take traps on purpose. They put a vector of their own
-into `mtvec` while they run and put the system's back before they return, so
-the system's handler never sees their traps.
+`stl_trap`, `stl_irq` and `stl_decode` take traps on purpose. They put a
+vector of their own into `mtvec` while they run and put the system's back
+before they return, so the system's handler never sees their traps.
 
 Most traps in a campaign are bus errors, raised because the fault made the core
 access an address the testbench does not answer. A system with another memory
@@ -57,10 +57,11 @@ map sees other traps; see [report.md](report.md#the-outcomes).
   register, the stack pointer included, and `stl_loadstore` points the stack
   pointer at its own data for a few instructions. A test that works on
   `mstatus` or `mie` turns interrupts off itself, but a non-maskable interrupt
-  cannot be turned off: one that arrives during `stl_csr`, `stl_trap` or
-  `stl_irq` is lost or makes the test fail.
-- No test is called from a trap handler. `stl_trap` and `stl_irq` raise traps
-  of their own, which would then be traps within a trap.
+  cannot be turned off: one that arrives during `stl_csr`, `stl_trap`,
+  `stl_irq` or `stl_decode` is lost or makes the test fail.
+- No test is called from a trap handler. `stl_trap`, `stl_irq` and
+  `stl_decode` raise traps of their own, which would then be traps within a
+  trap.
 - The caller checks the flow counter, as `stl_run()` does.
 - The linker script places the library's two sections, `.stl_data` in RAM and
   `.stl_far` as far from the rest of the library as it can; see
@@ -75,7 +76,7 @@ back before it returns, with these exceptions:
 
 - `stl_csr` stops `mcycle` and `minstret` while it runs. They come back behind
   by the length of the test; if the caller had them stopped, they come back as
-  they were.
+  they were. `stl_decode` does the same to `minstret` for a few instructions.
 - `stl_trap` and `stl_irq` raise and return from traps, and `stl_csr` writes
   the Ibex register `cpuctrlsts`. The core's `double_fault_seen_o` output is
   not raised by any of it, provided the test was not called from a handler.
@@ -83,10 +84,12 @@ back before it returns, with these exceptions:
 ### The system around `stl_trap` and `stl_irq`
 
 - The two addresses given for bus errors answer a load, a store and a fetch
-  with an error, and a store to them does nothing else.
+  with an error, and a store to them does nothing else. The word behind each
+  is read by a load that starts in the word before; nothing is written there,
+  and it may answer with an error or not.
 - The interrupts that `stl_irq` raises are not pending for any other reason
   while it runs, and nothing in the system reacts to them by itself.
-- `stl_csr` assumes that three instructions in a row take fewer than 256
+- `stl_csr` assumes that the fetch of an instruction takes fewer than 32
   cycles.
 
 ### The core's configuration and inputs

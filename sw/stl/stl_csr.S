@@ -13,6 +13,10 @@
 //      instructions and are read back.
 //   3. The two counters are stopped, written and read back, and then made to
 //      count across every carry of their 64 bits.
+//   4. Every register that holds state is filled with ones. The registers
+//      that read 0 are read then, and each of the others while it alone holds
+//      0: a read must return the register that was asked for and nothing of
+//      another one.
 //
 // What the test changes, and puts back before it returns: mstatus, mie,
 // mtvec, mscratch, mepc, mcause, mtval, mcounteren, mcountinhibit, the Ibex
@@ -25,9 +29,11 @@
 // mvendorid, mimpid, mhartid and misa are read like everything else. The
 // expected value is the one of the configuration in tb/stl_core.sv.
 //
-// mcycle counts cycles, and how many cycles a few instructions take is not
-// the same in every system. Its carries are therefore checked above bit 8
-// only: the test assumes that three instructions take fewer than 256 cycles.
+// mcycle counts cycles, and how many cycles an instruction takes is not the
+// same in every system. The test has it count for exactly one cycle, between
+// two instructions that the core has fetched long before it gets to them, and
+// for the cycles of one instruction between two such. It assumes that the
+// fetch of an instruction takes fewer than 32 cycles.
 //
 // Only caller-saved registers are used, so nothing needs saving.
 
@@ -123,32 +129,71 @@
   csrw \csr, t3
 .endm
 
+// The set and the clear form on a register that holds `old`, with `operand`.
+.macro CSR_SET_CLEAR csr, old, operand
+  li    a3, \old
+  csrw  \csr, a3
+  li    a3, \operand
+  csrrs a4, \csr, a3
+  FOLD
+  CSR_READ \csr
+  li    a3, \old
+  csrw  \csr, a3
+  li    a3, \operand
+  csrrc a4, \csr, a3
+  FOLD
+  CSR_READ \csr
+.endm
+
 // Count from 2^k - 1 for every k: each start value has k ones below a zero,
-// so one step carries through exactly k bits. `shift` drops the low bits of
-// the result from the signature, for a counter whose steps cannot be told.
-// With `running`, the counter is also read while it counts. In a core with
-// a writeback stage that read returns the value the counter is about to
-// take, over a path of its own; in this configuration it changes nothing.
-// The counter must be stopped, and `inhibit` is its bit in mcountinhibit.
-.macro CSR_COUNT csr, csrh, inhibit, first_lo, shift, running
-  li   a5, \first_lo               // start value, low half
+// so one step carries through exactly k bits. The counter must be stopped,
+// and `inhibit` is its bit in mcountinhibit.
+//
+// With `cycles` the counter is one that counts cycles. It is let go for the
+// one cycle between the instruction that starts it and the one right behind
+// that stops it, which is one cycle only if the second instruction is there
+// when the first is done. Three divisions in front see to that: while they
+// are worked on, some hundred cycles, the core fetches ahead.
+// Without `cycles` the counter is one that counts instructions, and is read
+// while it counts as well. In a core with a writeback stage that read returns
+// the value the counter is about to take, over a path of its own; in this
+// configuration it changes nothing.
+.macro CSR_COUNT csr, csrh, inhibit, cycles
+  li   a5, 0                       // start value, low half
   li   a6, 0                       // and high half
   li   t2, 0
 1:
   csrw \csr, a5
   csrw \csrh, a6
+  .if \cycles
+  // Stopped is stopped: two reads, a cycle apart, return the same. The bit
+  // above the ones is the one that would move.
+  csrr a4, \csr
+  csrr t0, \csr
+  xor  a4, a4, t0
+  csrr t0, \csrh
+  csrr t1, \csrh
+  xor  t0, t0, t1
+  or   a4, a4, t0
+  FOLD
+  ori  t1, a5, 1                   // not 0: a division by 0 is over at once
+  li   a3, -1
+  div  t0, a5, t1
+  div  t0, a5, t1
+  div  t0, a5, t1
   csrci mcountinhibit, \inhibit    // count ...
-  .if \running
+  // ... and stop. All ones are on their way to the registers in that cycle,
+  // and the counter must take none of them: it counts, it is not written.
+  csrs mcountinhibit, a3
+  .else
+  csrci mcountinhibit, \inhibit    // count ...
   csrr a4, \csr
   FOLD
   csrr a4, \csrh
   FOLD
-  .else
-  addi zero, zero, 0
-  .endif
   csrsi mcountinhibit, \inhibit    // ... and stop
+  .endif
   csrr a4, \csr
-  srli a4, a4, \shift
   FOLD
   csrr a4, \csrh
   FOLD
@@ -165,12 +210,30 @@
   bltu t2, t0, 1b                  // ... and once more with that value
 .endm
 
+// Count the cycles of `insn`, with the counter stopped before and after.
+// As in CSR_COUNT, three divisions in front let the core fetch the three
+// instructions between them before it gets there. a3 must hold all ones.
+// 779 is the instruction behind `insn`, for a branch to have a target.
+.macro CSR_TIME insn:vararg
+  csrw mcycle, zero
+  div  t0, a3, a3
+  div  t0, a3, a3
+  div  t0, a3, a3
+  csrci mcountinhibit, 1
+  \insn
+779:
+  csrs mcountinhibit, a3
+  CSR_READ mcycle
+.endm
+
   .section .stl_data, "aw", @nobits
   .balign 4
 stl_csr_save:
   .space 4 * 4
 
   .section .text
+  // The instructions that are timed must each lie in one word of memory.
+  .balign 4
 stl_csr_fold:
   SIG_ACC a0, a4, a1
   jr   a7
@@ -210,6 +273,16 @@ stl_csr:
   // 2. State
   // ---------------------------------------------------------------------
   CSR_STATE mscratch
+  // What a set or a clear writes is worked out once, for all registers:
+  // from the bit the register holds and the bit of the operand. One
+  // register that has all 32 bits gets every combination of the two at
+  // every bit.
+  csrr t3, mscratch
+  CSR_SET_CLEAR mscratch, 0x55555555, 0x33333333
+  CSR_SET_CLEAR mscratch, 0xaaaaaaaa, 0x33333333
+  CSR_SET_CLEAR mscratch, 0x55555555, 0xcccccccc
+  CSR_SET_CLEAR mscratch, 0xaaaaaaaa, 0xcccccccc
+  csrw mscratch, t3
   CSR_STATE mepc
   CSR_STATE mtval
   CSR_STATE mcause
@@ -261,8 +334,95 @@ stl_csr:
   CSR_READ instret
   CSR_READ instreth
 
-  CSR_COUNT minstret, minstreth, 4, 0, 0, 1
-  CSR_COUNT mcycle, mcycleh, 1, 0xff, 8, 0
+  CSR_COUNT minstret, minstreth, 4, 0
+  // An instruction that writes minstret is not counted; one that writes a
+  // register with an address next to it is.
+  csrw minstret, zero
+  csrw minstreth, zero
+  csrci mcountinhibit, 4
+  .irp csr, 0xb00, 0xb03, 0xb06, 0xb0a, 0xb12, 0xb80, 0xb83, 0xb86, 0xb8a, 0xb92
+  csrw \csr, zero
+  .endr
+  csrsi mcountinhibit, 4
+  CSR_READ minstret
+  CSR_COUNT mcycle, mcycleh, 1, 1
+
+  // How long one instruction takes, for those that take the same in every
+  // system: no access to memory and no jump. A register write that is not
+  // to mscratch or mepc costs a cycle more, in which the core starts over
+  // with the instruction behind it.
+  li   t2, 0x5a5a5a5a
+  csrr t1, mstatus
+  CSR_TIME addi t0, a3, 1
+  CSR_TIME csrrw t2, mscratch, t2
+  CSR_TIME csrrw t2, mscratch, t2  // and back
+  CSR_TIME csrrw t2, mepc, t2
+  CSR_TIME csrrw t2, mepc, t2
+  CSR_TIME csrrw t2, mcause, t2
+  CSR_TIME csrrw t2, mcause, t2
+  CSR_TIME csrrw t2, mtval, t2
+  CSR_TIME csrrw t2, mtval, t2
+  CSR_TIME csrrs t0, mscratch, zero
+  CSR_TIME csrrs t0, mtval, zero
+  CSR_TIME csrw mstatus, t1
+  CSR_TIME csrw misa, zero
+  CSR_TIME csrw mip, zero
+  CSR_TIME csrw mie, zero
+  CSR_TIME bltu a3, zero, 779f     // a branch that is not taken
+  CSR_TIME mul    t0, a3, t2
+  CSR_TIME mulh   t0, a3, t2
+  CSR_TIME mulhsu t0, a3, t2
+  CSR_TIME mulhu  t0, a3, t2
+  CSR_TIME div    t0, a3, t2
+  CSR_TIME remu   t0, t2, a3
+  CSR_TIME divu   t0, t2, zero     // by zero: no shorter
+
+  // ---------------------------------------------------------------------
+  // 4. One register among the others
+  // ---------------------------------------------------------------------
+  csrr t0, mscratch
+  csrr t1, mepc
+  csrr t2, mtval
+  csrr t3, mcause
+  csrr a2, mtvec
+  csrr a5, mcounteren
+  csrr a6, CSR_CPUCTRLSTS
+  li   a3, -1
+  .irp csr, mscratch, mepc, mtval, mcause, mtvec, mcounteren, CSR_CPUCTRLSTS, mie, \
+            mcycle, mcycleh, minstret, minstreth
+  csrw \csr, a3
+  .endr
+  li   a4, ~MSTATUS_MIE
+  csrw mstatus, a4                 // mie is all ones now
+  // the registers that read 0
+  CSR_READ 0x310                   // mstatush
+  CSR_READ 0x30a                   // menvcfg
+  CSR_READ 0x323                   // mhpmevent3
+  CSR_READ 0x33f                   // mhpmevent31
+  CSR_READ_RANGE 0xb03, 0xb1f      // mhpmcounter3-31
+  CSR_READ_RANGE 0xb83, 0xb9f      // mhpmcounter3h-31h
+  CSR_READ 0xc03                   // hpmcounter3
+  CSR_READ 0xc9f                   // hpmcounter31h
+  // each of the others at 0 among ones
+  .irp csr, mscratch, mepc, mtval, mcause, mtvec, mcounteren, CSR_CPUCTRLSTS, mie, \
+            mcycle, mcycleh, minstret, minstreth
+  csrw \csr, zero
+  CSR_READ \csr
+  csrw \csr, a3
+  .endr
+  csrw mstatus, zero
+  CSR_READ mstatus
+  csrw mie, zero
+  li   a4, ~MSTATUS_MIE
+  and  a4, t4, a4
+  csrw mstatus, a4
+  csrw CSR_CPUCTRLSTS, a6
+  csrw mcounteren, a5
+  csrw mtvec, a2
+  csrw mcause, t3
+  csrw mtval, t2
+  csrw mepc, t1
+  csrw mscratch, t0
 
   la   t3, stl_csr_save
   lw   t0, 0(t3)
