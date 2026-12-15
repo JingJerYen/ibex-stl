@@ -10,10 +10,6 @@ fault one of these reasons, or none:
                    nothing. (Holding it at the other value is another fault.)
   UNOBSERVABLE     Nothing the bit can change ever reaches an output.
 
-The configuration can declare more: faults below a path that have no effect
-for a reason given there, which this analysis cannot find. They are listed
-under the reason's own name, and only where the analysis has none of its own.
-
 Which bits are constant
     Values are 0, 1 or unknown. The inputs of the analysed module, undriven
     bits and whatever is not modelled are unknown; everything is computed
@@ -247,17 +243,13 @@ def run(cfg: Config) -> int:
         count = per_unit.setdefault(s.unit, Counter())
         count["faults"] += 2 * s.width
         bits = _bits(nl, cfg, s)
-        declared = cfg.declared_reason(s.path)
         if bits is None:
             unmapped[f"{s.module}.{s.var}"] += s.width
             count["no wire"] += 2 * s.width
-            if not declared:
-                continue
-        for i in range(s.width):
+            continue
+        for i, b in enumerate(bits):
             for sa in (0, 1):
-                # What the analysis finds comes first; what is only declared
-                # (stl.toml) is said to be that.
-                reason = bits and an.verdict(bits[i], sa, bool(s.readback)) or declared
+                reason = an.verdict(b, sa, bool(s.readback))
                 if reason:
                     rows.append((s.path, i, sa, reason))
                     count[reason] += 1
@@ -268,8 +260,7 @@ def run(cfg: Config) -> int:
         w.writerow(["signal", "bit", "sa", "reason"])
         w.writerows(rows)
 
-    reasons = ["CONST0", "CONST1", UNOBSERVABLE, *dict.fromkeys(d.reason for d in cfg.declared)]
-    cols = ["faults", *reasons, "no wire"]
+    cols = ["faults", "CONST0", "CONST1", UNOBSERVABLE, "no wire"]
     lines = [f"analysed module: {cfg.analysis_top} ({cfg.analysis_instance} in the testbench)",
              f"netlist: {len(nl.gates)} gates, {len(nl.flops)} flops, "
              f"{an.constant_flops} of them constant",
@@ -282,17 +273,14 @@ def run(cfg: Config) -> int:
     for unit in [u.name for u in cfg.units if u.name in per_unit]:
         c = per_unit[unit]
         total.update(c)
-        waived = sum(c[r] for r in reasons)
+        waived = c["CONST0"] + c["CONST1"] + c[UNOBSERVABLE]
         lines.append(f"{unit:<12}" + "".join(f"{c[k]:>14}" for k in cols)
                      + f"{100 * waived / c['faults']:>10.1f}")
-    waived = sum(total[r] for r in reasons)
+    waived = total["CONST0"] + total["CONST1"] + total[UNOBSERVABLE]
     lines.append(f"{'total':<12}" + "".join(f"{total[k]:>14}" for k in cols)
                  + f"{100 * waived / max(total['faults'], 1):>10.1f}")
     lines.append("")
     lines.append("no wire: the netlist has no wire for the signal; its faults are kept.")
-    for d in cfg.declared:
-        lines.append(f"{d.reason}: declared in the configuration, not found by the analysis. "
-                     f"{d.why}")
     if unmapped:
         lines.append("  " + ", ".join(f"{k} ({v} bits)" for k, v in unmapped.most_common(12))
                      + (" ..." if len(unmapped) > 12 else ""))

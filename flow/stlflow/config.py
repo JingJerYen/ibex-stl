@@ -26,14 +26,6 @@ class Rewrite:
 
 
 @dataclass(frozen=True)
-class Declared:
-    """Faults stated to have no effect, for a reason the analysis cannot find."""
-    reason: str
-    why: str
-    prefixes: tuple[str, ...]
-
-
-@dataclass(frozen=True)
 class Config:
     root: Path                 # directory of the configuration file
     build: Path                # where everything generated goes
@@ -53,7 +45,6 @@ class Config:
     analysis_top: str = ""       # module the fault analysis is run on
     analysis_instance: str = ""  # where that module sits below the testbench top
     rewrites: tuple[Rewrite, ...] = ()
-    declared: tuple[Declared, ...] = ()
     gate_chunk_sites: int = 512  # fault sites per simulator of the gate-level flow
     extra: dict = field(default_factory=dict)
 
@@ -64,13 +55,6 @@ class Config:
     @property
     def sim_dir(self) -> Path:
         return self.build / "sim"
-
-    def declared_reason(self, path: str) -> str | None:
-        """The reason a fault on `path` is declared to have no effect, or None."""
-        for d in self.declared:
-            if any(path.startswith(p) for p in d.prefixes):
-                return d.reason
-        return None
 
     def unit_of(self, path: str) -> str:
         for unit in self.units:
@@ -112,7 +96,5 @@ def load(path: Path, build: Path | None = None, ibex_root: Path | None = None) -
         rewrites=tuple(Rewrite(Path(os.path.expandvars(r["file"].replace("${IBEX_ROOT}",
                                                                          str(ibex_root)))),
                                r["find"], r["replace"]) for r in analysis.get("rewrite", [])),
-        declared=tuple(Declared(d["reason"], d["why"], tuple(d["prefix"]))
-                       for d in analysis.get("declared", [])),
         gate_chunk_sites=int(gate.get("chunk_sites", 512)),
     )

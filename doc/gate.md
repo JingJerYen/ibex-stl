@@ -135,10 +135,6 @@ pin:
   `UNOBSERVABLE` when the cell's output is, or when it is the data input
   that a multiplexer with a constant select never takes.
 
-What `stl.toml` declares to have no effect
-([flow.md](flow.md#declared-not-found)) is taken in by path, as for the RTL:
-every pin of every cell below a declared instance.
-
 Waived faults are simulated like the others, and the report fails if one of
 them does anything but pass silently.
 
@@ -221,19 +217,19 @@ For the library as it is (129,430 cycles):
 | | faults | detected | |
 | --- | --- | --- | --- |
 | all faults | 113,240 | 100,567 | 88.81 % |
-| without the 3,034 waived | 110,206 | 100,567 | 91.25 % |
+| without the 2,074 waived | 111,166 | 100,567 | 90.47 % |
 | all faults, judged by the monitor | 113,240 | 100,699 | 88.93 % |
 
-Of the waived faults, 2,074 are the analysis's and 960 are declared
-(`DEBUG_OFF`). The same program in the RTL flow detects 56.34 % of 51,224
-faults, and 74.59 % of those that are not waived. The two do not contradict
+The same program in the RTL flow detects 56.34 % of 51,224 faults, and
+73.46 % of those that are not waived. The two do not contradict
 each other: a quarter of the RTL's fault list has no hardware behind it or
 counts a net several times, and three quarters of the netlist's faults are in
 logic the RTL has no signal for, most of which the tests exercise well.
 
 The weak blocks are the same in both: the control and status registers (72 %
-of all faults of `cs_registers_i` itself), the prefetch buffer (51 %), and
-`dcsr`, which no program can reach.
+of all faults of `cs_registers_i` itself), the prefetch buffer (51 %), and the four debug
+registers, which no program can reach: debug is off, and the analysis cannot
+show that their faults do nothing ([flow.md](flow.md#faults-without-effect)).
 
 ## How the flow was checked
 
@@ -247,7 +243,7 @@ of all faults of `cs_registers_i` itself), the prefetch buffer (51 %), and
   and the like for the other gates. There are 16,113 such groups of two or
   more faults. In every one, all runs ended in the same cycle with the same
   result, signature and monitor verdict.
-- **Waived faults.** All 3,034 passed with no output of the core differing.
+- **Waived faults.** All 2,074 passed with no output of the core differing.
 - **Against the RTL flow.** The output pin of a flop stuck is the fault on
   the register's bit in the RTL, where the RTL fault is on the register
   itself and not on a port it is copied to. For 3,659 of the 3,810 pins

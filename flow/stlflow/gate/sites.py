@@ -27,9 +27,6 @@ Which faults cannot have any effect is found by the analysis of the RTL flow
   - otherwise an input pin can only be seen through its cell, so it is
     unobservable when the cell's output is, or when it is the data input a
     multiplexer with a constant select never takes.
-
-A pin the analysis has nothing to say about takes the reason the
-configuration declares for its path, if it declares one.
 """
 
 from __future__ import annotations
@@ -98,12 +95,11 @@ def list_sites(cfg: Config, design: Design) -> list[Site]:
         instance = f"{core}.{cell.instance}" if cell.instance else core
         for port, output, b in cell.pins:
             path = f"{core}.{cell.name}.{port}"
-            found = _verdicts(an, cell.type, port, output, bit(b), outs, sel)
-            declared = cfg.declared_reason(path)
             sites.append(Site(
                 path=path, cell=ci, port=port, output=output, unit=cfg.unit_of(path),
                 instance=instance, module=design.modules.get(cell.instance, "?"),
-                type=cell.type, waived=(found[0] or declared, found[1] or declared)))
+                type=cell.type,
+                waived=_verdicts(an, cell.type, port, output, bit(b), outs, sel)))
     return sites
 
 
@@ -187,8 +183,7 @@ def summary(cfg: Config, design: Design, sites: list[Site]) -> str:
         for reason in s.waived:
             if reason:
                 waived.setdefault(s.unit, Counter())[reason] += 1
-    reasons = ["CONST0", "CONST1", waive.UNOBSERVABLE,
-               *dict.fromkeys(d.reason for d in cfg.declared)]
+    reasons = ["CONST0", "CONST1", waive.UNOBSERVABLE]
     lines = [f"{'unit':<12}{'cells':>8}{'flops':>8}{'faults':>9}"
              + "".join(f"{r:>14}" for r in reasons) + f"{'waived %':>10}"]
     units = [u.name for u in cfg.units if u.name in cells] + \
