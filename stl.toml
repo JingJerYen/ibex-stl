@@ -67,6 +67,28 @@ file = "${IBEX_ROOT}/rtl/ibex_top.sv"
 find = "logic unused_scramble_inputs = "
 replace = "logic unused_scramble_inputs; assign unused_scramble_inputs = "
 
+# Faults that have no effect for a reason the analysis cannot find. Both flows
+# waive them under the reason given here, where the analysis has no reason of
+# its own, and simulate them all the same: the report fails if one of them is
+# seen to do anything. A prefix is a path below the testbench top; it takes in
+# the signals of the RTL and the cells of the netlist below it.
+#
+# Debug is off (tb/stl_core.sv ties the debug request to 0). The analysis
+# cannot follow that to the registers below: it would have to know that the
+# controller never reaches its debug states. dpc and the two debug scratch
+# registers are written and read by CSR instructions that are illegal outside
+# debug mode, and dpc is used by dret, which is illegal there too. Whatever
+# they hold, nothing gets to see it. dcsr is not in the list: its `step` and
+# `ebreakm` bits act outside debug mode, and a fault can set them.
+[[analysis.declared]]
+reason = "DEBUG_OFF"
+why = "Only read, written and used in debug mode, which the core cannot enter."
+prefix = [
+  "u_core.u_top.u_ibex_core.cs_registers_i.u_depc_csr.",
+  "u_core.u_top.u_ibex_core.cs_registers_i.u_dscratch0_csr.",
+  "u_core.u_top.u_ibex_core.cs_registers_i.u_dscratch1_csr.",
+]
+
 [campaign]
 # A faulty run is stopped as hung after this many times the fault-free length.
 hang_factor = 2.0

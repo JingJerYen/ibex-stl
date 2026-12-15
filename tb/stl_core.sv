@@ -13,8 +13,12 @@
 //   - The inputs tied to a constant here are static in the system the core is
 //     used in. The analysis takes them as constants: a fault that only shows
 //     when one of them changes is counted as having no effect.
+//   - Debug is off: the debug request is one of those inputs. A system in
+//     the field does not let a debugger halt the core, and a program cannot
+//     get into debug mode by itself, so the logic that only works in debug
+//     mode never does anything.
 //   - The inputs that are ports here can do anything. That includes the
-//     interrupts and the debug request, even while no test uses them.
+//     interrupts, even while no test uses them.
 //   - The outputs that are ports here are the observation points: a fault
 //     that cannot reach any of them cannot be seen from outside the core. The
 //     outputs left unconnected are not watched by anything.
@@ -48,8 +52,6 @@ module stl_core #(
   input  logic        irq_external_i,
   input  logic [14:0] irq_fast_i,
   input  logic        irq_nm_i,
-
-  input  logic        debug_req_i,
 
   output logic        core_sleep_o,
   output logic        alert_minor_o,
@@ -138,7 +140,7 @@ module stl_core #(
     .scramble_nonce_i         ('0),
     .scramble_req_o           (),
 
-    .debug_req_i              (debug_req_i),
+    .debug_req_i              (1'b0),
     .crash_dump_o             (),
     .double_fault_seen_o      (double_fault_seen_o),
 

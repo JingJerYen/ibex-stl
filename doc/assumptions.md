@@ -93,8 +93,15 @@ back before it returns, with these exceptions:
 
 - The configuration is the one in `tb/stl_core.sv` (Ibex `small`).
 - The inputs tied to a constant there never change. The fault analysis takes
-  them as constants. Every other input, the interrupts and the debug request
-  among them, may do anything.
+  them as constants. Every other input, the interrupts among them, may do
+  anything.
+- **Debug is off.** The debug request is one of the inputs tied to 0: the
+  system does not let a debugger halt the core while it is in use. A program
+  cannot enter debug mode by itself, so the debug registers (`dcsr`, `depc`,
+  `dscratch0`, `dscratch1`) and whatever else only works in debug mode never
+  do anything, and their faults count as having no effect wherever the
+  analysis can show that. A system that debugs in the field has to cover
+  that logic some other way.
 - Only the outputs that `tb/stl_core.sv` brings out are watched by the system.
   A fault whose effect reaches none of them is taken to have no effect.
 
@@ -109,8 +116,8 @@ back before it returns, with these exceptions:
   a late grant is not exercised, so its faults cannot be detected here. The
   testbench can make the core wait (`+bus_wait`); that is used to check that
   the signatures do not depend on timing, not for the fault runs.
-- **No debug request** is raised by the testbench. The debug registers and
-  debug mode are not tested: a program cannot get there by itself.
+- **Debug mode is not tested.** The debug request is tied off (see above),
+  and a program cannot get there by itself.
 - **The high address bits never change.** Code and data are in one megabyte,
   so the bits of the program counter and of the data address above that are
   the same throughout, and half of their stuck-at faults have no effect.

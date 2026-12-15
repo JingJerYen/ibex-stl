@@ -33,8 +33,9 @@ both.
 A request is granted in the cycle it is made and answered in the next one.
 With `+bus_wait=<seed>` the grant is held back in a part of the cycles,
 differently for each seed; `make golden` uses this to check that no signature
-depends on timing. The debug request is held at 0. The interrupts are driven
-by the program itself, through the control block.
+depends on timing. The interrupts are driven by the program itself, through
+the control block. The debug request is not an input of the testbench's core:
+`tb/stl_core.sv` ties it to 0.
 
 The reset starts high and then falls. Ibex gates its own clock while it is in
 reset, so a flop with an asynchronous reset is only reset by that edge.
@@ -232,10 +233,34 @@ reasons, or none:
 `flow/stlflow/waive.py` describes both in full. The analysis only waives what
 it can show; in doubt a fault is kept.
 
+### Declared, not found
+
+The analysis reasons one bit at a time. It cannot see that a state machine
+never reaches some of its states, and so not that the core never enters debug
+mode, although `tb/stl_core.sv` ties the debug request to 0.
+
+`stl.toml` can state what the analysis cannot find: `[[analysis.declared]]`
+gives a reason of its own name, why it holds, and the paths it holds below.
+Every fault below such a path is waived under that reason, unless the analysis
+has a reason itself. There is one entry:
+
+| reason | paths | why |
+| --- | --- | --- |
+| `DEBUG_OFF` | the registers `dpc`, `dscratch0`, `dscratch1` | written and read by CSR instructions that are illegal outside debug mode, and `dpc` used by `dret`, which is illegal there too: whatever they hold, nothing gets to see it |
+
+`dcsr` is left in: its `step` and `ebreakm` bits act outside debug mode, and a
+fault can set them. So is the debug logic of the controller.
+
+A declared reason is an argument made by hand, where the others are computed.
+It is only as good as the argument, which is why it is in the configuration,
+with its reason, and not in the code.
+
+### The check
+
 Waiving changes the report and nothing else. The waived faults are injected
-like any other, as a check on the analysis: each must pass with no output of
-the core differing in any cycle. One that does anything else is reported as an
-error.
+like any other, as a check on the analysis and on what is declared: each must
+pass with no output of the core differing in any cycle. One that does anything
+else is reported as an error.
 
 ## Programs
 

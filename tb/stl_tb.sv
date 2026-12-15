@@ -67,7 +67,6 @@ module stl_tb (
   logic [31:0] guard_lo_q, guard_hi_q;
 
   // The core, its configuration and its static inputs are in stl_core.sv.
-  // The debug request is not driven yet.
   stl_core #(
     .BootAddr (RamBase)
   ) u_core (
@@ -96,8 +95,6 @@ module stl_tb (
     .irq_external_i         (irq_q[11]),
     .irq_fast_i             (irq_q[30:16]),
     .irq_nm_i               (irq_q[31]),
-
-    .debug_req_i            (1'b0),
 
     .core_sleep_o           (core_sleep),
     .alert_minor_o          (alert_minor),
