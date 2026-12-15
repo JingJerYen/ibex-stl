@@ -85,6 +85,19 @@ fault-free run that every campaign starts with.
 making the core wait, differently each time (`+bus_wait=<seed>`). The
 signatures must not change with that.
 
+Nor with where the library is. `make golden` links it once more with a second
+linker script, `sw/stl_check/alternate_layout.ld`, that has the code, the data,
+`.stl_far` and the stack in other places. That run has to pass with the same
+`stl_expected.h`. A test that lets an address into its
+signature, the stack pointer or the address of its data, fails there; in the
+place it was written for it passes, since the expected values were made in
+that place.
+
+What does change with the place is how long the tests take: 126,388 cycles
+or 129,430 for all of them, depending on which half of a word the code starts
+in. And what a fault campaign finds: a fault in an address bit shows only
+where the address has the other value.
+
 ## The flow counter
 
 A return value of 0 says a test passed only if the test was run. A fault can
@@ -342,3 +355,8 @@ difference ends the run as a failure, and its `signature` says where:
 `test << 16 | round << 8 | item`, the items being listed at the top of
 `stl_check.S`. A line `STL GUARD` names an address a test should not have
 written to.
+
+The directory also has `alternate_layout.ld`, the linker script of the second
+layout that `make golden` runs the library in (see
+[The expected signatures](#the-expected-signatures)). Like the program, it is
+for the check alone.

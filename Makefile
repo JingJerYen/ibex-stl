@@ -77,9 +77,11 @@ CFLAGS := -march=rv32imc_zicsr -mabi=ilp32 -mcmodel=medany -O2 -g \
 .PHONY: sw
 sw: $(SW_DIR)/$(PROG).vmem
 
-$(SW_ELF): $(SW_SRCS) sw/common/link.ld sw/common/stl_tb.h FORCE
+LINK_LD ?= sw/common/link.ld
+
+$(SW_ELF): $(SW_SRCS) $(LINK_LD) sw/common/stl_tb.h FORCE
 	@mkdir -p $(SW_DIR)
-	$(CROSS)gcc $(CFLAGS) -T sw/common/link.ld -o $@ $(SW_SRCS)
+	$(CROSS)gcc $(CFLAGS) -T $(LINK_LD) -o $@ $(SW_SRCS)
 	$(CROSS)objdump -d $@ > $(SW_DIR)/$(PROG).dis
 
 %.bin: %.elf
@@ -114,6 +116,11 @@ expected check-expected:
 # must not depend on how long the bus takes.
 BUS_WAIT_SEEDS ?= 1 9 31337
 
+# Nor on where the library is linked. It is linked a second time with a
+# script that has its code, its data, .stl_far and the stack in other places,
+# and has to pass with the same expected values.
+ALTERNATE_LD := sw/stl_check/alternate_layout.ld
+
 golden:
 	$(MAKE) sw PROG=stl
 	$(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl/stl.vmem --quiet | tee $(BUILD)/sw/stl/golden.log
@@ -123,6 +130,10 @@ golden:
 	    | grep 'STL END' | tee $(BUILD)/sw/stl/golden.wait.log; \
 	  grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl/golden.wait.log || exit 1; \
 	done
+	$(MAKE) sw PROG=stl SW_DIR=$(BUILD)/sw/stl_alternate LINK_LD=$(ALTERNATE_LD)
+	$(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl_alternate/stl.vmem --quiet \
+	  | grep 'STL END' | tee $(BUILD)/sw/stl_alternate/golden.log
+	@grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl_alternate/golden.log
 	$(MAKE) sw PROG=stl_check
 	@for wait in "" $(addprefix +bus_wait=,$(BUS_WAIT_SEEDS)); do \
 	  $(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl_check/stl_check.vmem $$wait --quiet \

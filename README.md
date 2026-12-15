@@ -17,7 +17,7 @@ behind it.
 | | |
 | --- | --- |
 | `sw/stl/` | the library: one function per test, in assembly |
-| `sw/stl_check/` | a check of the library: every test leaves the caller's registers and memory alone |
+| `sw/stl_check/` | checks of the library: every test leaves the caller's registers and memory alone, and passes wherever it is linked |
 | `sw/common/`, `sw/smoke/` | start-up code and a small program for trying the testbench |
 | `rtl/stl_monitor.sv` | a result monitor for a system: a block outside the core that judges the tests' results |
 | `tb/` | the testbench: one Ibex core (`small` configuration), a RAM, a control block |
@@ -53,7 +53,7 @@ make sw PROG=smoke    # a program, in ../ibex-build/sw/smoke
 The library on the fault-free core:
 
 ```sh
-make golden           # builds sw/stl and runs it, then checks it with sw/stl_check; both have to pass
+make golden           # builds sw/stl and runs it, in two layouts, then checks it with sw/stl_check
 ```
 
 A fault campaign:
