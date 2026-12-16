@@ -39,6 +39,8 @@ behind it.
   [slang frontend](https://github.com/povik/yosys-slang), and for the
   analysis the SAT solver `yices-sat`. All come with the
   [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build).
+- For the FMEDA workbook (`make fmeda`) only: the Python package
+  [openpyxl](https://pypi.org/project/openpyxl/)
 
 Everything that is built goes to `../ibex-build`. Set `IBEX_ROOT` and `BUILD`
 to use other places; `VERILATOR`, `CROSS`, `PYTHON` and `YOSYS` name the tools.
@@ -114,6 +116,7 @@ make gate-sims       # build the simulators: one of the netlist as it is, one pe
 make golden          # build the library, if it is not built yet
 make gate-campaign   # inject every fault
 make gate-report     # coverage by unit, and by instance of the RTL hierarchy
+make fmeda           # a workbook to support a failure-mode analysis
 ```
 
 ## Using the library
@@ -165,6 +168,8 @@ campaigns, if it is another one.
   a campaign, faults without effect
 - [doc/gate.md](doc/gate.md): the gate-level flow: the netlist, pins as fault
   sites, coverage by instance
+- [doc/fmeda.md](doc/fmeda.md): the FMEDA workbook: what it calculates, and
+  what its numbers can carry
 - [doc/report.md](doc/report.md): reading the report, what each outcome says
   about the library, looking at single faults
 - [doc/monitor.md](doc/monitor.md): the result monitor block, its protocol and

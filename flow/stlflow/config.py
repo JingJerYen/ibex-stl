@@ -20,6 +20,14 @@ class Unit:
 
 
 @dataclass(frozen=True)
+class Part:
+    """One row of the FMEDA workbook: the module instances a part is made of."""
+    name: str
+    function: str
+    prefixes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Rewrite:
     """One textual fix applied to a copy of a source file before synthesis."""
     file: Path
@@ -49,6 +57,7 @@ class Config:
     analysis_instance: str = ""  # where that module sits below the testbench top
     rewrites: tuple[Rewrite, ...] = ()
     gate_chunk_sites: int = 512  # fault sites per simulator of the gate-level flow
+    gate_parts: tuple[Part, ...] = ()
     extra: dict = field(default_factory=dict)
 
     @property
@@ -101,6 +110,8 @@ def load(path: Path, build: Path | None = None, ibex_root: Path | None = None) -
                                                                          str(ibex_root)))),
                                r["find"], r["replace"]) for r in analysis.get("rewrite", [])),
         gate_chunk_sites=int(gate.get("chunk_sites", 512)),
+        gate_parts=tuple(Part(p["name"], p["function"], tuple(p["prefix"]))
+                         for p in gate.get("part", [])),
     )
 
 
