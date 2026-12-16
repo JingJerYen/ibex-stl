@@ -1,0 +1,24 @@
+# The paths of one machine. Copy this file to local.mk and uncomment what is
+# different there; git ignores local.mk. `make check-tools` says what is found
+# with it.
+#
+# A value on the command line wins over one in the environment, and that one
+# over this file. Give absolute paths. make does not expand `~`: write $(HOME).
+
+# The Ibex sources, and where everything that gets built goes. A campaign
+# needs some gigabytes there. By default both are next to this repository, as
+# ../ibex and ../ibex-build.
+#IBEX_ROOT  ?= $(HOME)/ibex
+#BUILD      ?= $(HOME)/ibex-build
+
+# The tools, with their defaults. A name is looked for on the PATH.
+#VERILATOR  ?= verilator
+#CROSS      ?= riscv64-unknown-elf-
+#PYTHON     ?= python3
+
+# Only for `make waive` and the gate-level flow. With the OSS CAD Suite, the
+# path of its Yosys is enough: the solver is looked for next to it. Better not
+# to put the suite's bin directory on the PATH, it has a Verilator of its own.
+# The defaults are `yosys` and the solver below.
+#YOSYS      ?= $(HOME)/oss-cad-suite/bin/yosys
+#STL_SOLVER ?= yices-sat -m

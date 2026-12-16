@@ -2,6 +2,9 @@
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
+# The paths of this machine, if its owner wrote them down: local.mk.example.
+-include local.mk
+
 # Where the Ibex sources are, and where everything that gets built goes.
 IBEX_ROOT ?= $(abspath ../ibex)
 BUILD     ?= $(abspath ../ibex-build)
@@ -12,6 +15,9 @@ CROSS     ?= riscv64-unknown-elf-
 PYTHON    ?= python3
 ifdef YOSYS
 export YOSYS
+endif
+ifdef STL_SOLVER
+export STL_SOLVER
 endif
 
 # One simulator per SIM name. A simulator built with VLT=<file> has the
@@ -53,6 +59,12 @@ $(SIM_BIN): $(CORE_DEPS) $(TB_SRCS) sw/common/stl_regs.h $(VLT)
 	@# The precompiled headers are nearly all of what a build leaves behind,
 	@# about 170 MB, and a campaign has a simulator per chunk.
 	@rm -f $(SIM_DIR)/*.gch
+
+# Which tools the flow would use here, and whether they will do.
+.PHONY: check-tools
+check-tools:
+	@$(PYTHON) scripts/check_tools.py --ibex-root $(IBEX_ROOT) --build $(BUILD) \
+	  --verilator $(VERILATOR) --cross $(CROSS)
 
 # Software: make sw PROG=smoke
 PROG ?= smoke
@@ -179,7 +191,7 @@ faults:
 	$(STLFLOW) faults
 
 # Needs Yosys with the slang frontend and yices-sat, which is looked for next to
-# Yosys (OSS CAD Suite): make waive YOSYS=<path>
+# Yosys (OSS CAD Suite). Set YOSYS in local.mk if it is not on the PATH.
 waive:
 	$(STLFLOW) waive
 

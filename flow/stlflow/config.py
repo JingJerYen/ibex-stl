@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import os
+import shlex
+import shutil
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -100,3 +102,16 @@ def load(path: Path, build: Path | None = None, ibex_root: Path | None = None) -
                                r["find"], r["replace"]) for r in analysis.get("rewrite", [])),
         gate_chunk_sites=int(gate.get("chunk_sites", 512)),
     )
+
+
+def find_solver(command: str, yosys: str) -> list[str]:
+    """The solver's command line; the program is on the PATH or next to Yosys."""
+    words = shlex.split(command)
+    found = shutil.which(words[0])
+    if not found and (exe := shutil.which(yosys)):
+        found = shutil.which(words[0], path=str(Path(exe).resolve().parent))
+    if not found:
+        raise RuntimeError(f"cannot find the solver '{words[0]}'. The analysis needs a SAT "
+                           f"solver that takes a DIMACS file and prints a model (yices-sat of "
+                           f"the OSS CAD Suite); set $STL_SOLVER or `solver` in [analysis].")
+    return [found, *words[1:]]

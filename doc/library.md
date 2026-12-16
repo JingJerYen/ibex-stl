@@ -107,8 +107,8 @@ signature, the stack pointer or the address of its data, fails there; in the
 place it was written for it passes, since the expected values were made in
 that place.
 
-What does change with the place is how long the tests take: 126,388 cycles
-or 129,430 for all of them, depending on which half of a word the code starts
+What does change with the place is how long the tests take: 159,024 cycles
+or 162,066 for all of them, depending on which half of a word the code starts
 in. And what a fault campaign finds: a fault in an address bit shows only
 where the address has the other value.
 

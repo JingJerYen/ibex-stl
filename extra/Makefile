@@ -5,6 +5,7 @@
 # Unit test of stl_monitor.sv, on its own: make -C extra
 
 ROOT      := $(abspath ..)
+-include $(ROOT)/local.mk
 BUILD     ?= $(abspath $(ROOT)/../ibex-build)
 VERILATOR ?= verilator
 

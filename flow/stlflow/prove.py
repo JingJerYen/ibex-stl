@@ -71,12 +71,11 @@ import multiprocessing
 import os
 import random
 import resource
-import shlex
-import shutil
 import subprocess
 import time
 from pathlib import Path
 
+from .config import find_solver
 from .netlist import AND, ANDNOT, BUF, MUX, NAND, NOR, NOT, OR, ORNOT, XNOR, XOR, Netlist
 from .waive import _INV, _TABLES, X, _ordered, constants
 
@@ -605,19 +604,6 @@ def _gates(model: Model, sim: Simulator, solver: list[str], flops: dict[int, int
         log.append(f"{answers.count(None)} questions were given up after {GATE_SECONDS} s of "
                    f"CPU time each")
     return found
-
-
-def find_solver(command: str, yosys: str) -> list[str]:
-    """The solver's command line; the program is on the PATH or next to Yosys."""
-    words = shlex.split(command)
-    found = shutil.which(words[0])
-    if not found and (exe := shutil.which(yosys)):
-        found = shutil.which(words[0], path=str(Path(exe).resolve().parent))
-    if not found:
-        raise RuntimeError(f"cannot find the solver '{words[0]}'. The analysis needs a SAT "
-                           f"solver that takes a DIMACS file and prints a model (yices-sat of "
-                           f"the OSS CAD Suite); set $STL_SOLVER or `solver` in [analysis].")
-    return [found, *words[1:]]
 
 
 def prove(nl: Netlist, solver: list[str], seed: int = 1) -> tuple[bytearray, list[str]]:

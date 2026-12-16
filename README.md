@@ -24,6 +24,7 @@ behind it.
 | `flow/stlflow/` | the fault-injection flow, at RTL level |
 | `flow/stlflow/gate/` | the same at gate level |
 | `stl.toml` | its configuration |
+| `docker/` | an image with the tools |
 | `doc/` | the documentation |
 | `extra/` | not used by anything above: a result monitor for a system, a block outside the core that judges the tests' results, and its unit test |
 
@@ -41,6 +42,35 @@ behind it.
 
 Everything that is built goes to `../ibex-build`. Set `IBEX_ROOT` and `BUILD`
 to use other places; `VERILATOR`, `CROSS`, `PYTHON` and `YOSYS` name the tools.
+They can be given to `make`, be in the environment, or be written down once in
+a file `local.mk`, which git ignores:
+
+```sh
+cp local.mk.example local.mk    # then uncomment what is different on your machine
+make check-tools                # what is found, and whether it will do
+```
+
+`make check-tools` also compares the versions with those the figures in `doc/`
+were made with. With another Ibex, compiler or Yosys the flow works as well,
+but the program or the netlist may differ, and the coverage a little with them.
+
+### With Docker
+
+[docker/Dockerfile](docker/Dockerfile) has all the tools, in those versions.
+It is for x86-64, downloads about 1.5 GB and makes an image of 1.2 GB.
+
+```sh
+docker build -t ibex-stl docker/
+mkdir -p ../ibex-build
+docker run --rm -u "$(id -u):$(id -g)" \
+    -v "$PWD:/work/ibex-stl" -v "$PWD/../ibex:/work/ibex:ro" \
+    -v "$PWD/../ibex-build:/work/ibex-build" ibex-stl make check-tools
+```
+
+Put any other `make` command in the place of the last one. This repository,
+the Ibex sources and the build directory stay on the host; the container has
+paths of its own, which win over those in `local.mk`. With rootless Podman,
+leave out `-u`.
 
 ## Building and running
 
@@ -63,7 +93,7 @@ A fault campaign:
 
 ```sh
 make faults     # list the fault sites and cut them into chunks
-make waive      # find the faults that cannot have any effect (YOSYS=<path to yosys>)
+make waive      # find the faults that cannot have any effect
 make sims       # build the simulators: one fault-free, one per chunk
 make golden     # build the library and run it on the fault-free core
 make campaign   # inject every fault
@@ -78,7 +108,7 @@ The same campaign on a gate netlist, with its results under
 `../ibex-build/gate`:
 
 ```sh
-make gate-netlist    # synthesise the core to gates (YOSYS=<path to yosys>)
+make gate-netlist    # synthesise the core to gates
 make gate-faults     # list every pin of every cell and cut the list into chunks
 make gate-sims       # build the simulators: one of the netlist as it is, one per chunk
 make golden          # build the library, if it is not built yet

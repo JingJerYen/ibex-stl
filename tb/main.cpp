@@ -421,6 +421,9 @@ int main(int argc, char** argv) {
     g_monitor.max_cycles = opt.monitor_max;
 
     const std::unique_ptr<VerilatedContext> ctx{new VerilatedContext};
+    // The model has one thread. Left alone, the context starts one more for
+    // every core of the machine, and a campaign runs many simulators at once.
+    ctx->threads(1);
     ctx->commandArgs(argc, argv);
     const std::unique_ptr<Vstl_tb> top{new Vstl_tb{ctx.get(), "TOP"}};
 
