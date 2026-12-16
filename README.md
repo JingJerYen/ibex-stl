@@ -114,6 +114,19 @@ bytes of RAM the tests write to, and `.stl_far`, 184 bytes of code and
 constants that should be far from the rest of the library. See
 [doc/library.md](doc/library.md#memory).
 
+## Making a release
+
+```sh
+make release VERSION=v0.1.0    # ../ibex-build/release/ibex-stl-v0.1.0.tar.gz
+```
+
+The package has the library as source and as an archive, the coverage reports
+of both campaigns with one row per fault, the documentation, and
+`VERSIONS.txt`, which says what they were made with. It is refused if
+something is not committed, or if a campaign was run with another program than
+this commit builds. `CAMPAIGNS=<directory>` names the build directory with the
+campaigns, if it is another one.
+
 ## Documentation
 
 - [doc/library.md](doc/library.md): how a test decides, the expected

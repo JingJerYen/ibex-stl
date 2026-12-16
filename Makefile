@@ -214,6 +214,15 @@ gate-campaign:
 gate-report:
 	$(STLGATE) report --name $(CAMPAIGN) $(REPORT_FLAGS)
 
+# Pack a release: make release VERSION=v0.1.0. It packs what is there and runs
+# no campaign; CAMPAIGNS is the build directory that has the two of them.
+CAMPAIGNS ?= $(BUILD)
+
+.PHONY: release
+release: golden check-expected
+	$(PYTHON) scripts/release.py $(VERSION) --build $(BUILD) --campaigns $(CAMPAIGNS) \
+	  --ibex-root $(IBEX_ROOT) --cross $(CROSS)
+
 .PHONY: FORCE clean
 FORCE:
 
