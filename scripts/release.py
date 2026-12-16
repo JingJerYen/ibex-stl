@@ -61,6 +61,7 @@ def main() -> int:
     ap.add_argument("--core-config", default="small", help="configuration of the core")
     ap.add_argument("--ibex-root", type=Path, required=True)
     ap.add_argument("--cross", required=True)
+    ap.add_argument("--faultgrade", type=Path, required=True, help="checkout of faultgrade")
     args = ap.parse_args()
 
     # `small` has the build directory itself, any other a directory in it.
@@ -72,7 +73,8 @@ def main() -> int:
     if not importlib.util.find_spec("openpyxl"):
         sys.exit("error: the FMEDA workbook needs the Python package openpyxl "
                  "(pip install openpyxl)")
-    for what, root in (("the repository", REPO), ("Ibex", args.ibex_root)):
+    tool = args.faultgrade.resolve()
+    for what, root in (("the repository", REPO), ("Ibex", args.ibex_root), ("faultgrade", tool)):
         if out("git", "status", "--porcelain", cwd=root):
             sys.exit(f"error: {what} has changes that are not committed")
     program = sha256(build / "sw/stl/stl.vmem")
@@ -92,18 +94,17 @@ def main() -> int:
     reports.mkdir(parents=True)
 
     shutil.copytree(build / "lib", top / "lib")
-    tracked = out("git", "ls-files", "stl", "doc", "LICENSE").splitlines()
-    for f in tracked:
+    for f in out("git", "ls-files", "stl", "doc", "LICENSE").splitlines():
         (top / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO / f, top / f)
 
     when = int(out("git", "show", "-s", "--format=%ct", "HEAD"))
 
     def flow(what: str, *cmd) -> str:
-        cmd = [sys.executable, "-m", "stlflow", "--build-dir", args.campaigns, "--ibex-root",
-               args.ibex_root, "--core-config", args.core_config, *cmd]
+        cmd = [sys.executable, "-m", "faultgrade", "--build-dir", campaigns, *cmd]
         run = subprocess.run([str(c) for c in cmd], cwd=REPO, capture_output=True, text=True,
-                             env={"PYTHONPATH": str(REPO / "flow"), "PATH": "/usr/bin:/bin",
+                             env={"PYTHONPATH": str(tool), "PATH": "/usr/bin:/bin",
+                                  "IBEX_ROOT": str(args.ibex_root), "CONFIG": args.core_config,
                                   "SOURCE_DATE_EPOCH": str(when)})
         if run.returncode:
             sys.exit(f"error: the {what} failed:\n{run.stdout}{run.stderr}")
@@ -125,6 +126,7 @@ def main() -> int:
     yosys = re.search(r"Yosys (\d\S*)", log)
     (top / "VERSIONS.txt").write_text(f"""\
 ibex-stl       {args.version}, commit {out("git", "rev-parse", "HEAD")}
+faultgrade     commit {out("git", "rev-parse", "HEAD", cwd=tool)}
 Ibex           commit {out("git", "rev-parse", "HEAD", cwd=args.ibex_root)}, configuration {args.core_config}
 compiler       {out(args.cross + "gcc", "--version").splitlines()[0]}
 Verilator      {out("verilator", "--version").removeprefix("Verilator ")}
@@ -139,7 +141,8 @@ The reports in reports/ are for this program on this version of the core, with
 permanent stuck-at faults. The gate netlist is one synthesis among many.
 reports/stl-fmeda.xlsx is a template to support a failure-mode analysis. It has
 the measured numbers; the failure rates and judgements are yours to fill in,
-see doc/fmeda.md.
+see doc/fmeda.md of faultgrade,
+https://github.com/JingJerYen/faultgrade.
 doc/assumptions.md has what the library and the figures take for granted.
 Neither the library nor the reports have been assessed or certified by anybody.
 """)

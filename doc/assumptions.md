@@ -49,7 +49,8 @@ before they return, so the system's handler never sees their traps.
 
 Most traps in a campaign are bus errors, raised because the fault made the core
 access an address the testbench does not answer. A system with another memory
-map sees other traps; see [report.md](report.md#the-outcomes).
+map sees other traps; see
+[the outcomes](https://github.com/JingJerYen/faultgrade/blob/main/doc/report.md#the-outcomes).
 
 ### The caller
 
@@ -122,8 +123,9 @@ back before it returns, with these exceptions:
 - **Two fault lists, two figures.** In the RTL flow a fault is a bit of a
   signal, in the gate-level flow a pin of a cell. The coverage of one cannot be
   quoted for the other; see [gate.md](gate.md#what-it-gives-today). The
-  gate-level flow has [limits of its own](gate.md#limits), its generic netlist
-  above all.
+  gate-level flow has
+  [limits of its own](https://github.com/JingJerYen/faultgrade/blob/main/doc/gate.md#limits),
+  its generic netlist above all.
 - **Two-state simulation, assertions off.** A fault drives the design into
   states its assertions rule out, and they would stop the simulation.
 - **The bus never makes the core wait in a campaign.** The testbench grants
@@ -148,5 +150,5 @@ back before it returns, with these exceptions:
   ties straight to a constant when that bit is held at the other value.
 - **A blind spot of the analysis.** A procedural block that calls a function
   which reads a variable of the module is not seen as reading that variable;
-  see `readback` in `flow/stlflow/enumerate.py`. Injecting the waived faults
-  all the same is what guards this case.
+  see `readback` in `faultgrade/enumerate.py` of faultgrade. Injecting the
+  waived faults all the same is what guards this case.

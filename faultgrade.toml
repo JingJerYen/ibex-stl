@@ -1,12 +1,24 @@
-# Configuration of the fault-injection flow. Paths are relative to this file.
+# Configuration of the fault-injection flow; faultgrade/doc/config.md has every
+# field. The Makefile sets the variables in here and adds the macros that make
+# up the configuration of the core (IBEX_CFG_*).
 
 [design]
 flist = "rtl.f"
-testbench = ["tb/stl_core.sv", "tb/stl_tb.sv"]
+files = ["tb/stl_core.sv"]
+testbench = ["tb/stl_tb.sv"]
 top = "stl_tb"
+module = "stl_core"
+instance = "u_core"
 # Every net and variable below this instance is a fault site.
 scope = "u_core.u_top"
-defines = ["VERILATOR"]
+
+# Yosys's slang frontend takes a declaration with an initialiser as a one-off
+# initial value and rejects one that reads nets. This one is a lint sink; an
+# assignment does the same. Applied to a copy; the Ibex sources are not touched.
+[[design.rewrite]]
+file = "${IBEX_ROOT}/rtl/ibex_top.sv"
+find = "logic unused_scramble_inputs = "
+replace = "logic unused_scramble_inputs; assign unused_scramble_inputs = "
 
 [faults]
 # Signals left out of the fault list: fnmatch patterns over the path below
@@ -61,34 +73,13 @@ prefix = ["u_core.u_top.u_ibex_core."]
 name = "top"
 prefix = ["u_core.u_top."]
 
-[analysis]
-# The fault analysis (`stlflow waive`) synthesises the design with Yosys and
-# its slang frontend, both part of the OSS CAD Suite. $YOSYS overrides this.
-yosys = "yosys"
-# It proves which bits never change with a SAT solver: a program that takes a
-# DIMACS file and prints a model. This one is part of the same suite, and is
-# looked for next to Yosys if it is not on the PATH. $STL_SOLVER overrides this.
-solver = "yices-sat -m"
-# The module it is run on, and where that module sits in the testbench. Its
-# inputs can take any value and its outputs are the observation points.
-top = "stl_core"
-instance = "u_core"
-
-# The slang frontend takes a declaration with an initialiser as a one-off
-# initial value and rejects one that reads nets. This one is a lint sink; an
-# assignment does the same. Applied to a copy; the Ibex sources are not touched.
-[[analysis.rewrite]]
-file = "${IBEX_ROOT}/rtl/ibex_top.sv"
-find = "logic unused_scramble_inputs = "
-replace = "logic unused_scramble_inputs; assign unused_scramble_inputs = "
-
 [gate]
-# The gate-level flow (doc/gate.md) spreads the pins of the netlist over
+# The gate-level flow spreads the pins of the netlist over
 # several simulators too. This is the number of pins each one can stick. A
 # simulator gets slower with it, but far less than with forceable signals.
 chunk_sites = 512
 
-# The parts of the core the FMEDA workbook has a row for (doc/fmeda.md). An
+# The parts of the core the FMEDA workbook has a row for. An
 # instance of the netlist belongs to the first part with a prefix that matches.
 
 [[gate.part]]
@@ -211,3 +202,24 @@ wall_timeout = 120
 # between two reports is set from the fault-free run: the shortest time there
 # times the first number, to the longest times the second.
 monitor_window = [0.5, 1.5]
+
+[fmeda]
+title = "Ibex core with the ibex-stl self-test library"
+# Completes the question whether the faults without effect count as safe.
+safe_if = "the system keeps to doc/assumptions.md of ibex-stl: debug is off, and the inputs tied in tb/stl_core.sv do not change."
+not_covered = [
+    "Logic that only a slow bus exercises: the testbench's bus never makes the core wait.",
+    "Debug mode. The debug request is tied off, and much of the debug logic is waived on it.",
+]
+
+[[fmeda.source]]
+name = "ibex-stl commit"
+git = "."
+
+[[fmeda.source]]
+name = "Ibex commit"
+git = "${IBEX_ROOT}"
+
+[[fmeda.source]]
+name = "Core configuration"
+text = "${CONFIG}, as in ibex_configs.yaml and tb/stl_core.sv"

@@ -1,10 +1,13 @@
 # ibex-stl
 
-A software self-test library (STL) for the [Ibex](https://github.com/lowRISC/ibex)
-RISC-V core, together with an open-source flow that measures what the library
-detects: every stuck-at fault is injected in simulation, one at a time, and
-the outcome recorded. There are two fault lists, each with a flow of its own:
-the signals of the RTL, and the pins of a gate netlist of the core.
+A software self-test library (STL) for the
+[Ibex](https://github.com/lowRISC/ibex) RISC-V core, with everything that is
+needed to measure what it detects. The measuring is done by
+[faultgrade](https://github.com/JingJerYen/faultgrade), an open-source tool
+that was a part of this repository first: every stuck-at fault is injected in
+simulation, one at a time, and the outcome recorded. There are two fault lists,
+each with a flow of its own: the signals of the RTL, and the pins of a gate
+netlist of the core.
 
 The library has nine tests: register file, ALU, multiplier and divider,
 control and status registers, exceptions, interrupts, loads and stores, jumps
@@ -39,9 +42,8 @@ were run with it.
 | `sw/stl_check/` | checks of the library: every test leaves the caller's registers and memory alone, and passes wherever it is linked |
 | `sw/common/`, `sw/smoke/` | start-up code and a small program for trying the testbench |
 | `tb/` | the testbench: one Ibex core, a RAM, a control block |
-| `flow/stlflow/` | the fault-injection flow, at RTL level |
-| `flow/stlflow/gate/` | the same at gate level |
-| `stl.toml`, `rtl.f` | its configuration, and the Ibex sources it reads |
+| `faultgrade/` | the tool that runs the fault campaigns, a git submodule |
+| `faultgrade.toml`, `rtl.f` | its configuration for Ibex, and the Ibex sources it reads |
 | `scripts/` | what the Makefile calls: expected signatures, the check of the tools, the release |
 | `docker/` | an image with the tools |
 | `doc/` | the documentation |
@@ -51,9 +53,9 @@ were run with it.
 
 Take the directory `stl/`; no source file in it includes one outside it. A
 RISC-V GCC is enough to build it, with the command in
-[stl/README.md](stl/README.md). Or take what `make lib` builds from it, `libstl.a` and its
-headers: that has the configuration built in, so another system needs an
-archive of its own.
+[stl/README.md](stl/README.md). Or take what `make lib` builds from it,
+`libstl.a` and its headers: that has the configuration built in, so another
+system needs an archive of its own.
 
 `stl/include/stl.h` is the interface. Every test is a function that takes no
 arguments and returns `STL_PASS` (0) or something else. The tests are
@@ -79,8 +81,8 @@ What the system has to provide:
   After changing it, or a test, `make expected` writes the expected signatures
   again; that needs the simulator (`make sim`).
 - **A place for two sections** in the linker script: `.stl_data`, the 200 bytes
-  of RAM the tests write to (368 with Zcb or Zcmp), and `.stl_far`, 184 bytes of code and constants
-  that should be far from the rest of the library. See
+  of RAM the tests write to (368 with Zcb or Zcmp), and `.stl_far`, 184 bytes
+  of code and constants that should be far from the rest of the library. See
   [doc/library.md](doc/library.md#memory).
 
 The whole list is in [doc/assumptions.md](doc/assumptions.md).
@@ -102,16 +104,19 @@ The whole list is in [doc/assumptions.md](doc/assumptions.md).
   only: the Python package [openpyxl](https://pypi.org/project/openpyxl/)
 
 ```sh
-git clone https://github.com/JingJerYen/ibex-stl.git
+git clone --recurse-submodules https://github.com/JingJerYen/ibex-stl.git
 git clone https://github.com/lowRISC/ibex.git
 git -C ibex checkout 743aa1ac58a2
 cd ibex-stl
 ```
 
+In a clone without `--recurse-submodules`, `git submodule update --init` gets
+faultgrade. The library can be built and used without it.
+
 Everything that is built goes to `../ibex-build`. Set `IBEX_ROOT` and `BUILD`
-to use other places; `VERILATOR`, `CROSS`, `PYTHON` and `YOSYS` name the tools.
-They can be given to `make`, be in the environment, or be written down once in
-a file `local.mk`, which git ignores:
+to use other places; `VERILATOR`, `CROSS`, `PYTHON`, `YOSYS` and `SAT_SOLVER`
+name the tools. They can be given to `make`, be in the environment, or be
+written down once in a file `local.mk`, which git ignores:
 
 ```sh
 cp local.mk.example local.mk    # then uncomment what is different on your machine
@@ -147,7 +152,7 @@ The fault-free simulator and a program:
 ```sh
 make sim              # the simulator, in ../ibex-build/sim/golden
 make sw PROG=smoke    # a program, in ../ibex-build/sw/smoke
-../ibex-build/sim/golden/Vstl_tb +vmem=../ibex-build/sw/smoke/smoke.vmem
+../ibex-build/sim/golden/Vfaultgrade +program=../ibex-build/sw/smoke/smoke.vmem
 ```
 
 The library on the fault-free core:
@@ -226,7 +231,8 @@ make release VERSION=v0.1.0    # ../ibex-build/release/ibex-stl-v0.1.0.tar.gz
 ```
 
 The package has the library as source and as an archive, the coverage reports
-of both campaigns with one row per fault, the [FMEDA workbook](doc/fmeda.md)
+of both campaigns with one row per fault, the
+[FMEDA workbook](https://github.com/JingJerYen/faultgrade/blob/main/doc/fmeda.md)
 with its inputs empty, the documentation, and `VERSIONS.txt`, which says what
 they were made with. It is refused if something is not committed, or if a
 campaign was run with another program than this commit builds.
@@ -238,20 +244,24 @@ name.
 
 - [doc/library.md](doc/library.md): how a test decides, the expected
   signatures, the flow counter, what each test does, adding a test
-- [doc/flow.md](doc/flow.md): the testbench, the fault list, the simulators,
-  a campaign, faults without effect
-- [doc/gate.md](doc/gate.md): the gate-level flow: the netlist, pins as fault
-  sites, coverage by instance
-- [doc/fmeda.md](doc/fmeda.md): the FMEDA workbook: what it calculates, and
-  what its numbers can carry
-- [doc/report.md](doc/report.md): reading the report, what each outcome says
-  about the library, looking at single faults
+- [doc/flow.md](doc/flow.md): the testbench, the programs, and what the
+  campaigns need to know about Ibex
+- [doc/gate.md](doc/gate.md): the library on a gate netlist of the core, and
+  what it detects there
 - [doc/monitor.md](doc/monitor.md): the result monitor block, its protocol and
   its registers
-- [doc/forceable.md](doc/forceable.md): how Verilator forces a signal, and why
-  a fault reaches the readers of its signal and nothing else
 - [doc/assumptions.md](doc/assumptions.md): what the library and the coverage
   figures assume about the system, and the limits of the flow
+
+and in faultgrade:
+
+- [flow.md](https://github.com/JingJerYen/faultgrade/blob/main/doc/flow.md) and
+  [gate.md](https://github.com/JingJerYen/faultgrade/blob/main/doc/gate.md):
+  how the two flows work, and how faults without effect are found
+- [report.md](https://github.com/JingJerYen/faultgrade/blob/main/doc/report.md):
+  reading the report, what each outcome says, with this library as the example
+- [fmeda.md](https://github.com/JingJerYen/faultgrade/blob/main/doc/fmeda.md):
+  the FMEDA workbook: what it calculates, and what its numbers can carry
 
 ## License
 

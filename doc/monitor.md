@@ -31,8 +31,9 @@ the order of the tests and the timing.
 | stands for a system with | a timing watchdog only | a watchdog or monitor that checks values |
 
 Both use the same tests. The difference between their coverage is what a core
-that judges itself loses; [report.md](report.md#judged-by-a-monitor) has both
-figures.
+that judges itself loses;
+[the report](https://github.com/JingJerYen/faultgrade/blob/main/doc/report.md#judged-by-a-monitor)
+has both figures.
 
 ## The protocol
 
@@ -160,7 +161,8 @@ assumption of use. Systems usually make it hold in these ways:
 
 In ISO 26262 terms its faults are latent: they do no harm until the core fails
 as well. The integrator accounts for them in the system's FMEDA; the
-[workbook](fmeda.md) has rows for them on the sheet Other hardware.
+[workbook](https://github.com/JingJerYen/faultgrade/blob/main/doc/fmeda.md)
+has rows for them on the sheet Other hardware.
 
 ## Not in this version
 
@@ -185,11 +187,12 @@ ends with `PASS` or `FAIL`. It is built with `-Wall`. Output goes to
 
 The testbench has no instance of this block. A campaign answers the question
 the block is for, what a core that judges itself loses, with a model in
-`tb/main.cpp` that watches the reports the program already makes to the
+the simulator that watches the reports the program already makes to the
 testbench's control block: each test's number and result, and the final
 status. It checks what this block checks of a run: that every test reports,
-in order, with a pass, and in time. [flow.md](flow.md#a-second-judge-the-monitor)
-has the rules and [report.md](report.md#judged-by-a-monitor) the figures.
+in order, with a pass, and in time. The documentation of faultgrade has
+[the rules](https://github.com/JingJerYen/faultgrade/blob/main/doc/testbench.md#the-monitor) and
+[the figures](https://github.com/JingJerYen/faultgrade/blob/main/doc/report.md#judged-by-a-monitor).
 
 The same program is then judged both ways in one run, so the two sets of
 figures differ by the judge and by nothing else.

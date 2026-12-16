@@ -151,8 +151,8 @@ front of it: they run, and return, with `a0` still 0 from start-up. Without the
 counter this is a pass. With it:
 
 ```
-STL SIG cycle=107 test=1 value=0x1e2e3c4c
-STL END cycle=119 result=FAIL test=1 signature=0x1e2e3c4c
+FG TEST cycle=107 test=1 value=0x1e2e3c4c
+FG END cycle=119 result=FAIL test=1 value=0x1e2e3c4c
 ```
 
 `0x1e2e3c4c` is `STL_FLOW_STEP(1)`: the test returned 0, and the counter had

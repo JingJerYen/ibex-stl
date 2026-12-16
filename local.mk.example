@@ -24,4 +24,4 @@
 # to put the suite's bin directory on the PATH, it has a Verilator of its own.
 # The defaults are `yosys` and the solver below.
 #YOSYS      ?= $(HOME)/oss-cad-suite/bin/yosys
-#STL_SOLVER ?= yices-sat -m
+#SAT_SOLVER ?= yices-sat -m

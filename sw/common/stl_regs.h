@@ -6,13 +6,11 @@
 // the status register takes.
 //
 // This is the one definition of the interface between a program and the
-// testbench. Programs get it through stl_tb.h, start-up code and the
-// simulation driver (tb/main.cpp) include it directly, so it holds nothing
-// but #defines. tb/stl_tb.sv decodes the address range and has to agree with
-// STL_CTRL_BASE and STL_CTRL_SIZE.
+// testbench. Programs get it through stl_tb.h, start-up code includes it
+// directly, so it holds nothing but #defines. tb/stl_tb.sv has the addresses
+// as well and has to agree.
 //
-// Every write to the control block is handed to the simulation driver; a read
-// returns 0.
+// A read of the control block returns 0.
 
 #ifndef STL_REGS_H_
 #define STL_REGS_H_
@@ -54,7 +52,8 @@
 // The values are therefore far apart: they spell their names in ASCII, and
 // any two differ in at least 8 bits. With 2 for a pass and 3 for a failure,
 // one stuck bit on the way to the bus turned a failure into a pass. The
-// testbench takes a word that is one bit away from a value to be that value.
+// simulator takes a word that is one bit away from a value to be that value.
+// They are those of faultgrade_pkg.
 #define STL_STATUS_INJECT_START 0x494e4a54  // "INJT": the fault may be injected from here on
 #define STL_STATUS_PASS 0x50415353          // "PASS": self-check passed; ends the run
 #define STL_STATUS_FAIL 0x4641494c          // "FAIL": self-check found a mismatch; ends the run

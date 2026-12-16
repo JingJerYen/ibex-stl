@@ -45,11 +45,11 @@ def main() -> int:
 
     with open(args.ids) as f:
         names = {int(n): name for name, n in re.findall(r"#define STL_ID_(\w+)\s+(\d+)", f.read())}
-    out = subprocess.run([args.sim, f"+vmem={args.vmem}", "--quiet"], capture_output=True,
+    out = subprocess.run([args.sim, f"+program={args.vmem}", "--quiet"], capture_output=True,
                          text=True).stdout
     sigs = {int(t): int(v, 16) for t, v in
-            re.findall(r"^STL SIG .*test=(\d+) value=0x([0-9a-f]+)", out, re.M)}
-    if not re.search(r"^STL END .*result=PASS", out, re.M) or not sigs or set(sigs) - set(names):
+            re.findall(r"^FG TEST .*test=(\d+) value=0x([0-9a-f]+)", out, re.M)}
+    if not re.search(r"^FG END .*result=PASS", out, re.M) or not sigs or set(sigs) - set(names):
         sys.stderr.write(f"the fault-free run did not report its tests and pass:\n{out}")
         return 1
     if missing := [names[t] for t in sorted(set(names) - set(sigs))]:

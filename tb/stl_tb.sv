@@ -5,41 +5,27 @@
 // Minimal core-level testbench for running a self-test library on Ibex.
 //
 // It holds one Ibex core (see stl_core.sv), a RAM for instructions
-// and data, and a memory-mapped control block that hands every write to the
-// C++ side. Clock and reset are driven from C++.
+// and data, and a memory-mapped control block through which a program reports.
+// The simulator's main program is that of faultgrade: it drives clock and
+// reset, injects the fault and gets the reports (faultgrade_pkg).
 //
 // Memory map (the same as Ibex's simple_system, so its software runs here):
-//   0x0002_0000 - 0x0002_0fff  control block (see stl_mmio_write in main.cpp),
-//                              the interrupt inputs of the core and the write
-//                              guard, below
+//   0x0002_0000 - 0x0002_0fff  control block: the reports, the interrupt inputs
+//                              of the core and the write guard, below
 //   0x0010_0000 - 0x001f_ffff  RAM, 1 MiB
 // An access anywhere else is answered with a bus error.
 //
-// The core's outputs are brought out as obs_* ports. The C++ side folds them
-// into a hash every cycle, which tells whether a fault reached the boundary
+// The core's outputs are brought out as `obs_o`. It is compared with the
+// fault-free run every cycle, which tells whether a fault reached the boundary
 // of the core, whatever the program itself concludes.
 
-module stl_tb (
-  input  logic        clk_i,
-  input  logic        rst_ni,
-
-  output logic        obs_instr_req_o,
-  output logic [31:0] obs_instr_addr_o,
-  output logic        obs_data_req_o,
-  output logic        obs_data_we_o,
-  output logic [3:0]  obs_data_be_o,
-  output logic [31:0] obs_data_addr_o,
-  output logic [31:0] obs_data_wdata_o,
-  output logic        obs_core_sleep_o,
-  output logic        obs_alert_minor_o,
-  output logic        obs_alert_major_internal_o,
-  output logic        obs_alert_major_bus_o,
-  output logic        obs_double_fault_seen_o
+module stl_tb
+  import faultgrade_pkg::*;
+(
+  input  logic         clk_i,
+  input  logic         rst_ni,
+  output logic [107:0] obs_o
 );
-
-  import "DPI-C" context function void stl_mmio_write(input int unsigned offset,
-                                                      input int unsigned wdata);
-  import "DPI-C" context function void stl_guard_hit(input int unsigned addr);
 
   localparam logic [31:0] RamBase  = 32'h0010_0000;
   localparam int unsigned RamAddrW = 18;  // in words: 1 MiB
@@ -67,9 +53,8 @@ module stl_tb (
   logic [31:0] guard_lo_q, guard_hi_q;
 
   // The core, its configuration and its static inputs are in stl_core.sv.
-  stl_core #(
-    .BootAddr (RamBase)
-  ) u_core (
+  // Its boot address is RamBase.
+  stl_core u_core (
     .clk_i,
     .rst_ni,
 
@@ -116,8 +101,8 @@ module stl_tb (
   logic [31:0] mem [2**RamAddrW];
 
   initial begin
-    string vmem;
-    if ($value$plusargs("vmem=%s", vmem)) $readmemh(vmem, mem);
+    string file;
+    if ($value$plusargs("program=%s", file)) $readmemh(file, mem);
   end
 
   function automatic logic in_ram(input logic [31:0] addr);
@@ -185,13 +170,40 @@ module stl_tb (
         for (int unsigned b = 0; b < 4; b++) begin
           if (data_be[b]) mem[data_idx][8*b+:8] <= data_wdata[8*b+:8];
         end
-        if (guard_hi_q != '0 && (data_addr < guard_lo_q || data_addr >= guard_hi_q)) begin
-          stl_guard_hit(data_addr);
-        end
       end
-      if (data_we && in_ctrl(data_addr)) begin
-        stl_mmio_write(data_addr & ~CtrlMask, data_wdata);
-      end
+    end
+  end
+
+  // ---------------------------------------------------------------------
+  // Reports
+  //
+  // The registers of the control block a program reports through. The offsets
+  // are those of sw/common/stl_regs.h, and the values of the status register
+  // there are those of faultgrade_pkg.
+  // ---------------------------------------------------------------------
+  localparam logic [31:0] RegCharOut   = 32'h00;
+  localparam logic [31:0] RegSimCtrl   = 32'h08;
+  localparam logic [31:0] RegSignature = 32'h10;
+  localparam logic [31:0] RegStatus    = 32'h14;
+  localparam logic [31:0] RegTestId    = 32'h18;
+  localparam logic [31:0] RegTestSig   = 32'h1c;
+
+  logic        ctrl_we;
+  logic [31:0] ctrl_offset;
+  assign ctrl_we     = data_acc & data_we & in_ctrl(data_addr);
+  assign ctrl_offset = data_addr & ~CtrlMask;
+
+  always_ff @(posedge clk_i) begin
+    if (ctrl_we && rst_ni) begin
+      case (ctrl_offset)
+        RegCharOut:   faultgrade_char(data_wdata);
+        RegSimCtrl:   if (data_wdata[0]) faultgrade_stop();
+        RegSignature: faultgrade_value(data_wdata);
+        RegStatus:    faultgrade_status(data_wdata);
+        RegTestId:    faultgrade_test(data_wdata);
+        RegTestSig:   faultgrade_result(data_wdata);
+        default: ;
+      endcase
     end
   end
 
@@ -208,11 +220,6 @@ module stl_tb (
   localparam logic [31:0] RegIrq         = 32'h20;
   localparam logic [31:0] RegIrqLater    = 32'h24;
   localparam int unsigned IrqLaterCycles = 64;
-
-  logic        ctrl_we;
-  logic [31:0] ctrl_offset;
-  assign ctrl_we     = data_acc & data_we & in_ctrl(data_addr);
-  assign ctrl_offset = data_addr & ~CtrlMask;
 
   logic [31:0] irq_later_q;
   logic [7:0]  irq_later_cnt_q;
@@ -239,9 +246,10 @@ module stl_tb (
   // Write guard
   //
   // A program can name a range of the RAM and have every write outside it
-  // reported (stl_guard_hit in main.cpp), until it sets the upper end back to
-  // 0. The write itself is done all the same. The address is that of the bus,
-  // so the guard works in whole words. See sw/common/stl_regs.h.
+  // reported, until it sets the upper end back to 0. The write itself is done
+  // all the same. The address is that of the bus, so the guard works in whole
+  // words. Only the first few are printed: a program that has gone wrong can
+  // make any number of them. See sw/common/stl_regs.h.
   // ---------------------------------------------------------------------
   localparam logic [31:0] RegGuardLo = 32'h28;
   localparam logic [31:0] RegGuardHi = 32'h2c;
@@ -256,25 +264,43 @@ module stl_tb (
     end
   end
 
+  logic [3:0]  guard_hits_q;
+  logic [31:0] guard_test_q;
+
+  always_ff @(posedge clk_i) begin
+    if (!rst_ni) begin
+      guard_hits_q <= '0;
+      guard_test_q <= '0;
+    end else begin
+      if (ctrl_we && ctrl_offset == RegTestId) guard_test_q <= data_wdata;
+      if (data_acc && data_we && in_ram(data_addr) && guard_hi_q != '0 &&
+          (data_addr < guard_lo_q || data_addr >= guard_hi_q) && guard_hits_q < 8) begin
+        $display("STL GUARD test=%0d addr=0x%08x", guard_test_q, data_addr);
+        guard_hits_q <= guard_hits_q + 1;
+      end
+    end
+  end
+
   // ---------------------------------------------------------------------
   // Observation points
   //
   // Every output that stl_core brings out: the two bus requests with their
-  // address, strobes and write data, and the status outputs. observe() in
-  // main.cpp compares them with the fault-free run every cycle, and says how
-  // that relates to Ibex's lockstep.
+  // address, strobes and write data, and the status outputs. Address, data and
+  // strobes count only while their request is up: with no request nothing
+  // outside the core reads them.
+  //
+  // Comparing them with the fault-free run is what a dual-core lockstep does
+  // in hardware (ibex_lockstep.sv), with the recorded run in place of the
+  // second core. Lockstep compares at the boundary of ibex_core, so it also
+  // sees the register file and cache RAM interfaces. A wrong value written to
+  // a register shows there at once; here it shows only when it reaches a bus,
+  // or never.
   // ---------------------------------------------------------------------
-  assign obs_instr_req_o            = instr_req;
-  assign obs_instr_addr_o           = instr_addr;
-  assign obs_data_req_o             = data_req;
-  assign obs_data_we_o              = data_we;
-  assign obs_data_be_o              = data_be;
-  assign obs_data_addr_o            = data_addr;
-  assign obs_data_wdata_o           = data_wdata;
-  assign obs_core_sleep_o           = core_sleep;
-  assign obs_alert_minor_o          = alert_minor;
-  assign obs_alert_major_internal_o = alert_major_internal;
-  assign obs_alert_major_bus_o      = alert_major_bus;
-  assign obs_double_fault_seen_o    = double_fault_seen;
+  assign obs_o = {
+    core_sleep, alert_minor, alert_major_internal, alert_major_bus, double_fault_seen,
+    instr_req, instr_req ? instr_addr : 32'b0,
+    data_req, data_req & data_we, data_req ? {data_be, data_addr} : 36'b0,
+    (data_req & data_we) ? data_wdata : 32'b0
+  };
 
 endmodule
