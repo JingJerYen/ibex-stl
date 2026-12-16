@@ -54,6 +54,10 @@ prefix = ["u_core.u_top."]
 # The fault analysis (`stlflow waive`) synthesises the design with Yosys and
 # its slang frontend, both part of the OSS CAD Suite. $YOSYS overrides this.
 yosys = "yosys"
+# It proves which bits never change with a SAT solver: a program that takes a
+# DIMACS file and prints a model. This one is part of the same suite, and is
+# looked for next to Yosys if it is not on the PATH. $STL_SOLVER overrides this.
+solver = "yices-sat -m"
 # The module it is run on, and where that module sits in the testbench. Its
 # inputs can take any value and its outputs are the observation points.
 top = "stl_core"

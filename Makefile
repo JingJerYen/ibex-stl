@@ -150,7 +150,8 @@ CAMPAIGN ?= stl
 faults:
 	$(STLFLOW) faults
 
-# Needs Yosys with the slang frontend (OSS CAD Suite): make waive YOSYS=<path>
+# Needs Yosys with the slang frontend and yices-sat, which is looked for next to
+# Yosys (OSS CAD Suite): make waive YOSYS=<path>
 waive:
 	$(STLFLOW) waive
 

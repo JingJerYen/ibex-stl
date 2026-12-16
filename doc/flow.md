@@ -229,10 +229,12 @@ reasons, or none:
 | `UNOBSERVABLE` | nothing the bit can change ever reaches an output of `stl_core` |
 
 - A bit is constant if it comes out as 0 or 1 whatever the inputs of `stl_core`
-  do. For flops this is an induction over the reset values.
-- A bit is observable if a walk back from the outputs reaches it. The walk
-  stops where no difference can pass, such as the input a multiplexer with a
-  constant select does not take.
+  do. For flops this is an induction over the reset values: assume the flops
+  keep them, and drop each one that can get another value.
+- A bit is observable if the difference a fault on it makes can get to an
+  output. A walk follows the difference forward from the fault. It cannot
+  pass where the other inputs of a gate fix the output, such as the input a
+  multiplexer with a constant select does not take.
 
 `flow/stlflow/waive.py` describes both in full. The analysis only waives what
 it can show; in doubt a fault is kept.
@@ -242,12 +244,62 @@ like any other, as a check on the analysis: each must pass with no output of
 the core differing in any cycle. One that does anything else is reported as an
 error.
 
-The analysis reasons one bit at a time. It does not see that a state machine
-never reaches some of its states, and so not that the core never enters debug
-mode, although `tb/stl_core.sv` ties the debug request to 0. The debug
-registers stay in the fault list, as faults no program detects. A tool that
-proves which states can be reached would take them out; nothing here does, and
-nothing is taken out by hand.
+### States that are never reached
+
+Computed one bit at a time, the induction does not see that a state machine
+never enters some of its states, and so not that the core never enters debug
+mode, although `tb/stl_core.sv` ties the debug request to 0. For that the
+same induction is done with a SAT solver (`flow/stlflow/prove.py`), which
+reasons about all bits together:
+
+1. **Flops.** Every flop with a constant reset value is a candidate; nobody
+   lists them. The solver is given one cycle of the design in which the
+   candidates have their reset values and every other flop and every input
+   is free, and is asked whether a candidate can get another value. Those
+   that can are dropped and the question is asked again, until the answer is
+   no. What is left keeps its reset value for ever.
+2. **Gates.** With those flops at their values, the solver is asked, gate by
+   gate, whether any value of the other flops and of the inputs gives the
+   gate another output than the one it has in a random simulation.
+
+For this core it finds that `debug_mode_q` stays 0, that `dcsr`, `depc` and
+the two `dscratch` registers keep their reset values, that the controller is
+never in a debug state, and from those the nets that only matter in debug
+mode: the write enables of the debug registers, the request to enter debug
+mode. It also finds what has nothing to do with debug, such as the error
+flops of features the configuration leaves out. `$BUILD/analysis/proved.txt`
+lists every bit, `proof.log` says how the proof went. The solver is
+`yices-sat`, which comes with Yosys in the OSS CAD Suite; `solver` in
+`stl.toml` or `$STL_SOLVER` names another.
+
+The proved constants are used like the others. What makes this safe is the
+walk, which lets a constant stop a difference only as long as the difference
+has not reached that constant itself:
+
+- A fault that breaks what a constant rests on reaches the constant, and from
+  then on the constant stops nothing. `debug_mode_q` stuck at 1, or a fault
+  that lets an instruction write `dcsr`, is kept.
+- A constant held at its other value is a fault like any other. It is waived
+  only if the walk shows that nothing reads the bit.
+
+What it does not find:
+
+- **Only bits that keep one value.** A fact about several bits that change,
+  such as two states never being active together, is not looked for, and a
+  flop that is constant because of such a fact is not found.
+- **One cycle from any state.** The other flops are free, so the solver also
+  answers with states the design never gets to. A flop that could only leave
+  its value from such a state is dropped.
+- **A changed value that nothing uses.** A bit of `depc` stuck at the value
+  it does not have is a difference in `depc`. That no instruction can read it
+  outside debug mode is a property of the two designs side by side, which a
+  walk along the wires does not see. These faults stay in the list as faults
+  no program detects.
+- **It takes longer.** `make waive` runs for about a minute and a half where
+  it took seconds, most of it the questions about the gates.
+
+Nothing is taken out by hand: what is waived is what the tools show again in
+every run.
 
 ## Programs
 

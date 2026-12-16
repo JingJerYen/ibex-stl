@@ -34,7 +34,8 @@ behind it.
 - Python 3.11 or later with [pyslang](https://pypi.org/project/pyslang/)
 - For the fault analysis (`make waive`) and the gate netlist
   (`make gate-netlist`): [Yosys](https://github.com/YosysHQ/yosys) with the
-  [slang frontend](https://github.com/povik/yosys-slang). Both come with the
+  [slang frontend](https://github.com/povik/yosys-slang), and for the
+  analysis the SAT solver `yices-sat`. All come with the
   [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build).
 
 Everything that is built goes to `../ibex-build`. Set `IBEX_ROOT` and `BUILD`

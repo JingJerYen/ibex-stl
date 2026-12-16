@@ -42,6 +42,7 @@ class Config:
     monitor_window: tuple[float, float]
     wall_timeout: float
     yosys: str = "yosys"
+    solver: str = "yices-sat -m"    # the solver of the fault analysis
     analysis_top: str = ""       # module the fault analysis is run on
     analysis_instance: str = ""  # where that module sits below the testbench top
     rewrites: tuple[Rewrite, ...] = ()
@@ -91,6 +92,7 @@ def load(path: Path, build: Path | None = None, ibex_root: Path | None = None) -
         monitor_window=tuple(float(x) for x in campaign.get("monitor_window", [0.5, 1.5])),
         wall_timeout=float(campaign.get("wall_timeout", 120)),
         yosys=os.environ.get("YOSYS") or analysis.get("yosys", "yosys"),
+        solver=os.environ.get("STL_SOLVER") or analysis.get("solver", "yices-sat -m"),
         analysis_top=analysis.get("top", ""),
         analysis_instance=analysis.get("instance", ""),
         rewrites=tuple(Rewrite(Path(os.path.expandvars(r["file"].replace("${IBEX_ROOT}",

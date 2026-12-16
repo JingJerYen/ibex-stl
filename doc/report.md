@@ -3,7 +3,7 @@
 `make report` prints what a campaign found. This page explains the tables, what
 each outcome says about the library, and how to dig further.
 
-The figures used as examples are from the library as it is now, with eight
+The figures used as examples are from the library as it is now, with nine
 tests, and with the analysis of faults without effect (`make waive`) run. They
 are here to show how to read a report, not as a result to quote.
 
@@ -32,9 +32,9 @@ sqlite3 -header -column ../ibex-build/campaign/stl/results.db
 
 ```
 unit          faults  waived    kept      sig     trap     hang abnormal observed   silent
-fetch           4708     791    3917      493      767     1495      150      109      903
+fetch           4708     839    3869      490      771     1504      157       99      848
 ...
-total          51224   11927   39297    19964     3309     5002      577      328    10117
+total          51224   13163   38061    19910     3346     5069      590      294     8852
 ```
 
 `faults` is every fault of the unit, `waived` the ones the analysis showed to
@@ -45,7 +45,7 @@ exactly one outcome.
 ```
                   -------- all faults --------        ------ without waived ------
 unit               sig   +trap   +hang    +abn         sig   +trap   +hang    +abn
-total            38.97   45.43   55.20   56.33       50.80   59.22   71.95   73.42
+total            38.87   45.40   55.30   56.45       52.31   61.10   74.42   75.97
 ```
 
 Coverage, in percent. The columns add up from left to right: `+trap` is
@@ -124,8 +124,8 @@ FROM result GROUP BY outcome;
 
 | | outputs differ | outputs the same |
 | --- | ---: | ---: |
-| noticed (`sig`, `trap`, `hang`, `abnormal`) | 28,852 | 0 |
-| passed | 328 (`observed`) | 22,044 (`silent`) |
+| noticed (`sig`, `trap`, `hang`, `abnormal`) | 28,915 | 0 |
+| passed | 294 (`observed`) | 22,015 (`silent`) |
 
 A fault that is noticed is always visible, because the report itself goes
 through the outputs: writing a failure instead of a pass, entering the trap
@@ -199,9 +199,9 @@ GROUP BY outcome;
 
 | | at the report | within 1,000 cycles | later |
 | --- | ---: | ---: | ---: |
-| `sig` | 14,857 | 592 | 4,515 |
-| `trap` | 1,359 | 910 | 1,040 |
-| `abnormal` | 257 | 172 | 148 |
+| `sig` | 14,488 | 511 | 4,911 |
+| `trap` | 1,312 | 1,017 | 1,017 |
+| `abnormal` | 262 | 176 | 152 |
 
 In the first column the only thing that differed was the report: the fault was
 caught before it showed anywhere else. In the last, the core had been putting
@@ -221,10 +221,10 @@ It takes for a pass: every test reported once, in order, with result 0, each
 282 to 91098 cycles after the one before, and then the program's pass.
 Detected faults, of all faults:
 unit          faults   program       %   monitor       %   more
-fetch           4708      2909   61.79      2927   62.17    +18
-decode          5282      3643   68.97      3679   69.65    +36
+fetch           4708      2922   62.06      2934   62.32    +12
+decode          5282      3657   69.24      3692   69.90    +35
 ...
-total          51224     28860   56.34     28934   56.49    +74
+total          51224     28915   56.45     28980   56.58    +65
 ```
 
 `program` is the four outcomes that count as detected, added up. `monitor` is
@@ -233,8 +233,8 @@ the monitor asks for, so it detects all the program does, and `more` is never
 negative.
 
 ```
-The 74 faults only the monitor detects passed as the program saw it. The rule they broke:
-  count      31   the program reported a pass before every test had reported
+The 65 faults only the monitor detects passed as the program saw it. The rule they broke:
+  count      22   the program reported a pass before every test had reported
   value      33   a test's result was not 0, and the program passed all the same
   early       7   a report sooner than the window allows
   late        3   a report, or the pass, later than the window allows
@@ -245,14 +245,15 @@ among the `observed` ones above: the outputs of the core differed, and the
 program reported a pass.
 
 - **count**: the program left its loop after the first test, or before it,
-  and reported a pass some 3,080 cycles into a run of 129,430.
+  and reported a pass some 3,080 cycles into a run of 162,066.
 - **value**: a result other than 0 was reported, and the program passed all
   the same. Either the comparison of the result went wrong along with the
-  test: with one bit of the ALU's operation stuck, all eight tests reported a
+  test: with one bit of the ALU's operation stuck, all nine tests reported a
   failure and the program still reported a pass. Or no jump was taken any
   more, and the program fell through the calls and the comparisons to the
   place where it reports a pass, some hundred cycles after the start.
-- **early**: the reports came in a burst, eight within some hundred cycles.
+- **early**: the reports came in a burst, nine within some two hundred cycles, or
+  the first one came too soon.
 - **late**: every result was right, and the run took more than half as long
   again.
 
@@ -275,12 +276,12 @@ faults.
 ```
 Detected faults by the test that was running
 test             sig     trap     hang abnormal
-1               5199     1117      669      143
-2                446      123       74        0
-3               3926       27       48        0
-4               7481      223      107        0
+1               5130     1146      657      149
+2                437      149       64        0
+3               3920       27       48        0
+4               7515      205      113        0
 ...
-other            286     1700     3494      429
+other            264     1726     3562      432
 ```
 
 The program tells the testbench which test it is about to run, and it stops at
@@ -293,7 +294,7 @@ core stopped working as soon as the fault was injected, and no test can take
 the credit.
 
 ```
-1026 results were read from a status word with one wrong bit: 500 FAIL, 526 TRAP
+961 results were read from a status word with one wrong bit: 486 FAIL, 475 TRAP
 ```
 
 The status values differ from one another in at least 8 bits, and the testbench
@@ -301,8 +302,8 @@ takes a word that is one bit away from a value to be that value. This line says
 how often that happened. The word as written is in `result.detail`.
 
 ```
-waived: 10137 CONST0, 98 CONST1, 1692 UNOBSERVABLE
-all 11927 waived faults that were simulated passed silently, as the analysis says
+waived: 11359 CONST0, 127 CONST1, 1677 UNOBSERVABLE
+all 13163 waived faults that were simulated passed silently, as the analysis says
 ```
 
 Waived faults are injected like any other. Each must come out `silent`; one

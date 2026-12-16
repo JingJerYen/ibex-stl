@@ -25,8 +25,9 @@ Which faults cannot have any effect is found by the analysis of the RTL flow
   - an output pin is the net it drives;
   - an input pin stuck at the value its net always has changes nothing;
   - otherwise an input pin can only be seen through its cell, so it is
-    unobservable when the cell's output is, or when it is the data input a
-    multiplexer with a constant select never takes.
+    unobservable when the other inputs of the cell keep it from the output,
+    as a multiplexer with a constant select does for the input it never
+    takes, or when a difference on the cell's output gets nowhere.
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .. import netlist as nlmod
-from .. import waive
+from .. import prove, waive
 from ..config import Config
 from . import netlist_dir
 from .design import Design, write_verilog
@@ -60,29 +61,19 @@ class Site:
 
 
 def _verdicts(an: waive.Analysis, typ: str, port: str, output: bool, b: int,
-              outs: list[int], sel: int | None) -> tuple[str | None, str | None]:
+              outs: list[int]) -> tuple[str | None, str | None]:
     if output:
         return an.verdict(b, 0, False), an.verdict(b, 1, False)
-    val = an.val[b]
-    # The walk that stops where no difference can pass holds for a bit that is
-    # not constant and reaches no reset (waive.py); a pin is such a bit.
-    refined = val == waive.X and b not in an.reset_logic and port != "R"
-    cone = an.refined if refined else an.plain
-    hidden = all(o not in cone for o in outs)
-    if refined and typ == "$_MUX_" and sel is not None and port in "AB":
-        hidden = hidden or an.val[sel] == (1 if port == "A" else 0)
-    result = []
-    for sa in (0, 1):
-        if b != an.nl.x and val == sa:
-            result.append(waive.CONST[sa])
-        else:
-            result.append(waive.UNOBSERVABLE if hidden else None)
-    return result[0], result[1]
+    gate = nlmod._GATES.get(typ)
+    pin = gate[1].index(port) if gate else port
+    return an.pin_verdict(b, 0, pin, outs), an.pin_verdict(b, 1, pin, outs)
 
 
 def list_sites(cfg: Config, design: Design) -> list[Site]:
     nl = nlmod.load(netlist_dir(cfg) / "netlist.json", design.top)
-    an = waive.Analysis(nl)
+    val, proof = prove.run(nl, cfg, cfg.faults_dir)
+    print(proof[-1])
+    an = waive.Analysis(nl, val)
 
     def bit(b) -> int:
         return b if isinstance(b, int) else 0 if b == "0" else 1 if b == "1" else nl.x
@@ -91,7 +82,6 @@ def list_sites(cfg: Config, design: Design) -> list[Site]:
     sites = []
     for ci, cell in enumerate(design.cells):
         outs = [bit(b) for _, output, b in cell.pins if output]
-        sel = next((bit(b) for port, _, b in cell.pins if port == "S"), None)
         instance = f"{core}.{cell.instance}" if cell.instance else core
         for port, output, b in cell.pins:
             path = f"{core}.{cell.name}.{port}"
@@ -99,7 +89,7 @@ def list_sites(cfg: Config, design: Design) -> list[Site]:
                 path=path, cell=ci, port=port, output=output, unit=cfg.unit_of(path),
                 instance=instance, module=design.modules.get(cell.instance, "?"),
                 type=cell.type,
-                waived=_verdicts(an, cell.type, port, output, bit(b), outs, sel)))
+                waived=_verdicts(an, cell.type, port, output, bit(b), outs)))
     return sites
 
 

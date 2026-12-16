@@ -20,18 +20,29 @@ Which bits are constant
     none is dropped. The flops that are left stay at their reset value for
     as long as the design is reset once at the start.
 
-Which bits are observable
-    Walk back from the outputs. The plain walk follows every input of every
-    gate and flop. The refined walk stops where no difference can pass: at a
-    constant bit, at the input a multiplexer with a constant select does not
-    take, at the data input of a flop whose enable is constantly off.
+    That finds what follows from one bit at a time. prove.py adds the bits
+    that keep their value for a reason which takes several bits together,
+    such as a state that is never entered, by the same induction done with a
+    SAT solver.
 
-    The refined walk is right for a bit that is not constant: stuck at 0 or
-    1, it still only takes values that "unknown" already covered, so every
-    constant found above is still a constant with the fault in place. It is
-    not right for a constant bit held at its other value, nor for a bit that
-    reaches a reset, since both break what the constants were derived from.
-    Those are judged by the plain walk.
+Which bits are observable
+    A fault makes a difference between the design with it and the design
+    without. The walk starts at the fault and follows the difference forward
+    through every gate and flop it can pass, to see whether it gets to an
+    output. It cannot pass a gate whose other inputs fix the output: an AND
+    gate with an input that is always 0, the input a multiplexer with a
+    constant select does not take, the data input of a flop whose enable is
+    always off.
+
+    A constant only stops the walk while the walk has not reached that
+    constant itself. This is what makes the walk right whatever the fault
+    is, and however the constants were found. Every bit the walk has not
+    reached has the same value in both designs, at every moment: its inputs
+    are bits the walk has not reached, which are the same by the same
+    argument, or bits a constant shuts out, and that constant is one the
+    walk has not reached, so it has its value in the design with the fault
+    as well. A fault that breaks what a constant rests on reaches that
+    constant, and from then on the constant stops nothing.
 
 When in doubt, a fault is kept: signals the netlist has no wire for, bits
 the netlist ties straight to a constant (the readers of such a bit cannot be
@@ -135,87 +146,197 @@ def constants(nl: Netlist) -> tuple[bytearray, int]:
         held = still
 
 
-class _Drivers:
-    """What drives each bit."""
+# What a walk knows about an input of a gate: always 0, always 1, the same in
+# both designs, or possibly different (the walk has reached it).
+_SAME, _DIFF = 2, 3
 
-    def __init__(self, nl: Netlist):
-        self.gate = {y: (op, ins) for op, y, ins in nl.gates}
-        self.flop = {f.q: f for f in nl.flops}
-        self.opaque: dict[int, tuple[int, ...]] = {}
-        for ins, outs in nl.opaque:
-            for o in outs:
-                self.opaque[o] = self.opaque.get(o, ()) + ins
-
-
-def plain_cone(drv: _Drivers, start: list[int]) -> set[int]:
-    """Every bit with a structural path to one of `start`."""
-    seen: set[int] = set()
-    todo = list(start)
-    while todo:
-        b = todo.pop()
-        if b in seen:
-            continue
-        seen.add(b)
-        if b in drv.gate:
-            todo.extend(drv.gate[b][1])
-        elif b in drv.flop:
-            f = drv.flop[b]
-            todo.extend(p for p in (f.d, f.clk, f.enable, f.reset) if p is not None)
-        if b in drv.opaque:
-            todo.extend(drv.opaque[b])
-    return seen
+_FUNCTIONS = {
+    AND: lambda a, b: a & b, OR: lambda a, b: a | b, XOR: lambda a, b: a ^ b,
+    XNOR: lambda a, b: 1 - (a ^ b), NAND: lambda a, b: 1 - (a & b),
+    NOR: lambda a, b: 1 - (a | b), ANDNOT: lambda a, b: a & (1 - b),
+    ORNOT: lambda a, b: a | (1 - b), NOT: lambda a: 1 - a, BUF: lambda a: a,
+    MUX: lambda a, b, s: b if s else a,
+}
+_passes: dict[tuple, bool] = {}
 
 
-def refined_cone(drv: _Drivers, val: bytearray, start: list[int]) -> set[int]:
-    """Every non-constant bit through which a difference can reach `start`."""
-    seen: set[int] = set()
-    todo = list(start)
-    while todo:
-        b = todo.pop()
-        if b in seen or val[b] != X:
-            continue
-        seen.add(b)
-        if b in drv.gate:
-            op, ins = drv.gate[b]
-            if op == MUX and val[ins[2]] != X:
-                todo.append(ins[val[ins[2]]])
-            else:
-                todo.extend(ins)
-        elif b in drv.flop:
-            f = drv.flop[b]
-            if f.enable is None or val[f.enable] != 1 - f.enable_on:
-                todo.append(f.d)
-                todo.append(f.clk)
-                if f.enable is not None:
-                    todo.append(f.enable)
-            if f.reset is not None:
-                todo.append(f.reset)
-        if b in drv.opaque:
-            todo.extend(drv.opaque[b])
-    return seen
+def passes(op: int, known: tuple[int, ...]) -> bool:
+    """Can the output of a gate differ between the two designs?
+
+    `known` has 0, 1, _SAME or _DIFF for each input. The output cannot
+    differ if, whatever the inputs that are the same in both designs are, the
+    inputs that may differ do not matter.
+    """
+    key = (op, known)
+    hit = _passes.get(key)
+    if hit is None:
+        fn = _FUNCTIONS[op]
+        same = [i for i, k in enumerate(known) if k == _SAME]
+        diff = [i for i, k in enumerate(known) if k == _DIFF]
+        hit = False
+        for m in range(1 << len(same)):
+            ins = list(known)
+            for j, i in enumerate(same):
+                ins[i] = m >> j & 1
+            outs = set()
+            for n in range(1 << len(diff)):
+                for j, i in enumerate(diff):
+                    ins[i] = n >> j & 1
+                outs.add(fn(*ins))
+            hit = hit or len(outs) > 1
+        _passes[key] = hit
+    return hit
 
 
 class Analysis:
-    def __init__(self, nl: Netlist):
+    """`val` gives the bits that are constant: those of constants(), or those
+    with the ones prove.py adds."""
+
+    def __init__(self, nl: Netlist, val: bytearray | None = None):
         self.nl = nl
-        self.val, self.constant_flops = constants(nl)
-        drv = _Drivers(nl)
-        self.plain = plain_cone(drv, nl.outputs)
-        self.refined = refined_cone(drv, self.val, nl.outputs)
-        self.reset_logic = plain_cone(drv, [f.reset for f in nl.flops if f.reset is not None])
+        ternary, self.constant_flops = constants(nl)
+        self.val = ternary if val is None else val
+        self.gate = {y: (op, ins) for op, y, ins in nl.gates}
+        self.flop = {f.q: f for f in nl.flops}
+        self.opaque: dict[int, tuple[int, ...]] = {}    # output -> the inputs of its cell
+        # Who reads each bit: the outputs of the gates, flops and other cells.
+        self.readers: dict[int, list[int]] = {}
+        for _, y, ins in nl.gates:
+            for b in set(ins):
+                self.readers.setdefault(b, []).append(y)
+        for f in nl.flops:
+            for b in {f.d, f.clk, f.enable, f.reset} - {None}:
+                self.readers.setdefault(b, []).append(f.q)
+        for ins, outs in nl.opaque:
+            for o in outs:
+                self.opaque[o] = self.opaque.get(o, ()) + ins
+            for b in set(ins):
+                self.readers.setdefault(b, []).extend(outs)
+        self.outputs = set(nl.outputs)
+        self.live = self._live()
+        self._hidden: dict[int, bool] = {}
+
+    def _known(self, b: int, reached) -> int:
+        if b in reached:
+            return _DIFF
+        return _SAME if b == self.nl.x else self.val[b]
+
+    def _flop_passes(self, f, d: int, clk: int, enable: int, reset: int) -> bool:
+        """Can a flop differ between the two designs? The arguments say what
+        is known about its pins, as for passes()."""
+        if reset == _DIFF:
+            return True
+        if enable == 1 - f.enable_on:
+            return False                    # it never loads, in either design
+        if _DIFF not in (d, clk, enable):
+            return False
+        v = self.val[f.q]
+        if v == X:
+            return True
+        # The flop is a constant: whenever it loads, it loads the value it has.
+        # A difference on the clock or the enable only changes when it loads,
+        # as long as what it would load is the same in both designs.
+        return d != v and (d == _DIFF or enable == _DIFF)
+
+    def _enters(self, y: int, reached) -> bool:
+        """Does a difference on the bits in `reached` get to bit `y`?"""
+        if y in self.gate:
+            op, ins = self.gate[y]
+            if passes(op, tuple(self._known(b, reached) for b in ins)):
+                return True
+        elif y in self.flop:
+            f = self.flop[y]
+            if self._flop_passes(
+                    f, self._known(f.d, reached), self._known(f.clk, reached),
+                    f.enable_on if f.enable is None else self._known(f.enable, reached),
+                    _SAME if f.reset is None else self._known(f.reset, reached)):
+                return True
+        return any(b in reached for b in self.opaque.get(y, ()))
+
+    def _live(self) -> set[int]:
+        """The bits from which a difference gets to an output if every
+        constant holds. A fault on one of them is never unobservable: with a
+        constant broken, a difference only gets further."""
+        seen: set[int] = set()
+        todo = list(self.outputs)
+        while todo:
+            y = todo.pop()
+            if y in seen:
+                continue
+            seen.add(y)
+            if y in self.gate:
+                todo.extend(b for b in self.gate[y][1] if self._enters(y, (b,)))
+            elif y in self.flop:
+                f = self.flop[y]
+                todo.extend(b for b in (f.d, f.clk, f.enable, f.reset)
+                            if b is not None and self._enters(y, (b,)))
+            todo.extend(self.opaque.get(y, ()))
+        return seen
+
+    def hidden(self, start: list[int]) -> bool:
+        """True if a difference on the bits of `start` never gets to an output."""
+        key = start[0] if len(start) == 1 else None
+        if key in self._hidden:
+            return self._hidden[key]
+        reached: set[int] = set()
+        todo = list(start)
+        result = True
+        while todo:
+            b = todo.pop()
+            if b in reached:
+                continue
+            if b in self.live:
+                result = False
+                break
+            reached.add(b)
+            # Every reader is looked at again: `b` may be what kept another
+            # difference out of it.
+            todo.extend(y for y in self.readers.get(b, ()) if y not in reached
+                        and self._enters(y, reached))
+        if result:
+            # What a part of the difference reaches, the whole reaches too.
+            for b in reached:
+                self._hidden[b] = True
+        elif key is not None:
+            self._hidden[key] = False
+        return result
 
     def verdict(self, b: int, sa: int, readback: bool) -> str | None:
         """The reason a fault on bit `b` has no effect, or None."""
         if b == self.nl.x:
             return None
-        v = self.val[b]
-        if v == sa:
+        if self.val[b] == sa:
             return CONST[sa]
         if b in (0, 1) or readback:
             return None
-        if v != X or b in self.reset_logic:
-            return None if b in self.plain else UNOBSERVABLE
-        return None if b in self.refined else UNOBSERVABLE
+        return UNOBSERVABLE if self.hidden([b]) else None
+
+    def pin_verdict(self, b: int, sa: int, port: int | str, outs: list[int]) -> str | None:
+        """The same for a fault that only one cell sees: on its input `port`,
+        which reads bit `b`. `outs` are the outputs of the cell, and `port`
+        is the number of the input for a gate and the name of the pin for
+        any other cell."""
+        if b != self.nl.x and self.val[b] == sa:
+            return CONST[sa]
+        y = outs[0] if outs else None
+        if y in self.gate and isinstance(port, int):
+            op, ins = self.gate[y]
+            known = tuple(_DIFF if i == port else self._known(x, ()) for i, x in enumerate(ins))
+            if not passes(op, known):
+                return UNOBSERVABLE
+        elif y in self.flop and port in ("D", "C", "E"):
+            f = self.flop[y]
+            pins = {"D": self._known(f.d, ()), "C": self._known(f.clk, ()),
+                    "E": f.enable_on if f.enable is None else self._known(f.enable, ())}
+            pins[port] = _DIFF
+            if not self._flop_passes(f, pins["D"], pins["C"], pins["E"], _SAME):
+                return UNOBSERVABLE
+        elif y in self.flop and port == "R":
+            # Held in reset, a flop has the value it would have had anyway.
+            f = self.flop[y]
+            if sa == f.reset_on and f.value is not None and self.val[f.q] == f.value:
+                return UNOBSERVABLE
+        return UNOBSERVABLE if self.hidden(list(outs)) else None
 
 
 def _bits(nl: Netlist, cfg: Config, s: Signal) -> list[int] | None:
@@ -234,7 +355,9 @@ def _bits(nl: Netlist, cfg: Config, s: Signal) -> list[int] | None:
 def run(cfg: Config) -> int:
     signals = [s for s in read_signals(cfg.faults_dir / "signals.csv") if s.status == "ok"]
     nl = nlmod.load(nlmod.synthesise(cfg), cfg.analysis_top)
-    an = Analysis(nl)
+    from . import prove
+    val, proof = prove.run(nl, cfg, cfg.build / "analysis")
+    an = Analysis(nl, val)
 
     rows: list[tuple[str, int, int, str]] = []
     per_unit: dict[str, Counter] = {}
@@ -263,11 +386,11 @@ def run(cfg: Config) -> int:
     cols = ["faults", "CONST0", "CONST1", UNOBSERVABLE, "no wire"]
     lines = [f"analysed module: {cfg.analysis_top} ({cfg.analysis_instance} in the testbench)",
              f"netlist: {len(nl.gates)} gates, {len(nl.flops)} flops, "
-             f"{an.constant_flops} of them constant",
-             ""]
+             f"{an.constant_flops} of them constant"]
     if nl.opaque_types:
-        lines[-1:] = ["not modelled (outputs unknown, every input matters): "
-                      + ", ".join(f"{n} {t}" for t, n in sorted(nl.opaque_types.items())), ""]
+        lines.append("not modelled (outputs unknown, every input matters): "
+                     + ", ".join(f"{n} {t}" for t, n in sorted(nl.opaque_types.items())))
+    lines += [proof[-1], ""]
     lines.append(f"{'unit':<12}" + "".join(f"{c:>14}" for c in cols) + f"{'waived %':>10}")
     total: Counter = Counter()
     for unit in [u.name for u in cfg.units if u.name in per_unit]:
