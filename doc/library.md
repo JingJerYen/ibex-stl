@@ -1,18 +1,25 @@
 # The library
 
-`sw/stl/` holds the self-tests. `stl.h` is the interface; everything a caller
-needs is in that one header.
+`stl/` holds the self-tests, and is all a system needs of this repository.
+`stl.h` is the interface; everything a caller needs is in that one header.
 
-| file | holds |
+| file in `stl/` | holds |
 | --- | --- |
-| `stl.h` | the tests, their numbers, the flow counter, `stl_run()` |
-| `stl_<name>.S` | the tests, one file each |
-| `stl_config.h` | what two of the tests have to be told about the system |
-| `stl_asm.h` | what the tests share: the signature step, entry and return |
-| `stl_operands.inc` | the operand table of the data-path tests |
-| `stl_expected.h` | the signature each test produces on a fault-free core |
-| `stl_flow.S` | the flow counter |
-| `stl_main.c` | runs every test on the testbench; also an example of a caller |
+| `include/stl.h` | the tests, their numbers, the flow counter, `stl_run()` |
+| `src/stl_<name>.S` | the tests, one file each |
+| `src/stl_asm.h` | what the tests share: the signature step, entry and return |
+| `src/stl_operands.inc` | the operand table of the data-path tests |
+| `src/stl_flow.S` | the flow counter |
+| `config/small/stl_config.h` | what two of the tests have to be told about the system |
+| `config/small/stl_expected.h` | the signature each test produces on a fault-free core |
+
+`small` is the configuration of Ibex the tests are written for. The two files
+in that directory belong together: the signatures are those of this
+configuration on the system `stl_config.h` describes, which is the testbench.
+`make STL_CONFIG=<directory>` builds with another pair.
+
+`sw/stl/stl_main.c` is not part of the library. It runs every test on the
+testbench, and is an example of a caller.
 
 ## Calling a test
 
@@ -67,7 +74,7 @@ it. So:
 simulator. It has to be written again whenever a test changes:
 
 ```sh
-make expected         # write sw/stl/stl_expected.h again
+make expected         # write stl/config/small/stl_expected.h again
 make check-expected   # fail if it is not what `make expected` would write
 ```
 
@@ -150,13 +157,12 @@ caller whose branch to the failure path does not work. See
 ## Adding a test
 
 1. Give it a number in `stl.h` (`STL_ID_<NAME>`) and declare the function.
-2. Write `sw/stl/stl_<name>.S`. Include `stl_asm.h`, set `.option norvc`,
+2. Write `stl/src/stl_<name>.S`. Include `stl_asm.h`, set `.option norvc`,
    start with `STL_ENTER STL_ID_<NAME>` and end, with the signature in `a0`,
    with `STL_RETURN STL_ID_<NAME>, STL_EXPECTED_<NAME>`. Both macros use
    `t0`-`t2`.
-3. Add it to `tests[]` in `stl_main.c`.
+3. Add it to `tests[]` in `sw/stl/stl_main.c`.
 4. `make expected`, and commit the new `stl_expected.h` with the test.
-
 5. Add it to both rounds in `sw/stl_check/stl_check.S`, and run `make golden`.
 
 A test has to leave the callee-saved registers, `sp`, `gp` and `tp` as it found
@@ -178,8 +184,8 @@ this; see [below](#the-check-of-the-library).
 ## What the system has to tell the library
 
 Seven of the tests need nothing from outside the core. Two need something from
-the system, and `stl_config.h` is where it is named. The file in the repository
-describes the testbench.
+the system, and `stl_config.h` is where it is named. The file in
+`stl/config/small/` describes the testbench.
 
 | | used by | for |
 | --- | --- | --- |

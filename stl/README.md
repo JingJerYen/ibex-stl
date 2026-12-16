@@ -1,0 +1,27 @@
+# The self-test library
+
+Everything a system needs of this repository is in this directory. No source
+file here includes one outside it.
+
+| | |
+| --- | --- |
+| `include/stl.h` | the interface: the tests, and what the caller has to provide |
+| `src/` | the tests, in assembly, one file each |
+| `config/small/` | for Ibex in its `small` configuration, on the testbench of this repository: what the tests are told about the system (`stl_config.h`), and the signatures a fault-free core produces there (`stl_expected.h`) |
+
+To build it, assemble `src/*.S` with the C preprocessor and these two
+directories on the include path:
+
+```sh
+riscv64-unknown-elf-gcc -march=rv32imc_zicsr -mabi=ilp32 -mcmodel=medany \
+    -Iinclude -Iconfig/small -c src/*.S
+```
+
+For another system, copy `config/small/`, change `stl_config.h` and generate
+`stl_expected.h` again. For another configuration of the core that is not
+enough: some of the tests are written for this one.
+
+The linker script has to place two sections, `.stl_data` and `.stl_far`. That,
+and everything else about the library, is in
+[doc/library.md](../doc/library.md); what the library takes for granted about
+the system is in [doc/assumptions.md](../doc/assumptions.md).

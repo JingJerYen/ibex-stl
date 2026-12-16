@@ -60,18 +60,19 @@ SW_DIR := $(BUILD)/sw/$(PROG)
 SW_ELF := $(SW_DIR)/$(PROG).elf
 SW_SRCS := sw/common/crt0.S $(wildcard sw/$(PROG)/*.c sw/$(PROG)/*.S)
 
-# Programs that link the self-test library without being it: they get its
-# tests, and not the program that runs them on the testbench.
-STL_USERS := stl_check
+# The self-test library, and the programs that are linked with it. STL_CONFIG
+# has what depends on the core's configuration and on the system.
+STL_CONFIG ?= stl/config/small
+STL_USERS  := stl stl_check
 ifneq ($(filter $(PROG),$(STL_USERS)),)
-SW_SRCS += $(filter-out sw/stl/stl_main.c,$(wildcard sw/stl/*.c sw/stl/*.S))
-EXTRA_CFLAGS += -Isw/stl
+SW_SRCS  += $(wildcard stl/src/*.S)
+STL_INCS := -Istl/include -I$(STL_CONFIG)
 endif
 
 CFLAGS := -march=rv32imc_zicsr -mabi=ilp32 -mcmodel=medany -O2 -g \
           -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns \
           -nostdlib -nostartfiles -static -Wall -Wextra \
-          -Isw/common -Isw/$(PROG) -I$(SW_DIR) $(EXTRA_CFLAGS)
+          -Isw/common $(STL_INCS) $(EXTRA_CFLAGS)
 
 .PRECIOUS: %.bin
 .PHONY: sw
@@ -91,8 +92,8 @@ $(SW_ELF): $(SW_SRCS) $(LINK_LD) sw/common/stl_tb.h FORCE
 	$(PYTHON) scripts/bin2vmem.py $< $@
 
 # The self-test library compares each test's signature with the value a
-# fault-free core produces. Those values are in sw/stl/stl_expected.h, which
-# is kept in the repository, so building the library needs no simulator.
+# fault-free core produces. Those values are in stl_expected.h in STL_CONFIG,
+# which is kept in the repository, so building the library needs no simulator.
 #
 #   make expected        write that file again, after a test was changed
 #   make check-expected  fail if it is not what `make expected` would write
@@ -105,12 +106,12 @@ $(SW_ELF): $(SW_SRCS) $(LINK_LD) sw/common/stl_tb.h FORCE
 GOLDEN_SIM   := $(BUILD)/sim/golden/Vstl_tb
 EXPECTED_DIR := $(BUILD)/sw/stl_expected
 GEN_EXPECTED  = $(PYTHON) scripts/gen_expected.py --sim $(GOLDEN_SIM) \
-                --vmem $(EXPECTED_DIR)/stl.vmem --ids sw/stl/stl.h
+                --vmem $(EXPECTED_DIR)/stl.vmem --ids stl/include/stl.h
 
 .PHONY: expected check-expected golden
 expected check-expected:
 	$(MAKE) sw PROG=stl SW_DIR=$(EXPECTED_DIR) EXTRA_CFLAGS=-DSTL_GENERATE_EXPECTED
-	$(GEN_EXPECTED) $(if $(filter check-expected,$@),--check) sw/stl/stl_expected.h
+	$(GEN_EXPECTED) $(if $(filter check-expected,$@),--check) $(STL_CONFIG)/stl_expected.h
 
 # Seeds for the wait cycles of the testbench's bus (+bus_wait). A signature
 # must not depend on how long the bus takes.

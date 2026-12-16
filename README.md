@@ -16,7 +16,8 @@ behind it.
 
 | | |
 | --- | --- |
-| `sw/stl/` | the library: one function per test, in assembly |
+| `stl/` | the library, and all a system needs of this repository: one function per test, in assembly |
+| `sw/stl/` | the program that runs the library on the testbench |
 | `sw/stl_check/` | checks of the library: every test leaves the caller's registers and memory alone, and passes wherever it is linked |
 | `sw/common/`, `sw/smoke/` | start-up code and a small program for trying the testbench |
 | `tb/` | the testbench: one Ibex core (`small` configuration), a RAM, a control block |
@@ -54,7 +55,7 @@ make sw PROG=smoke    # a program, in ../ibex-build/sw/smoke
 The library on the fault-free core:
 
 ```sh
-make golden           # builds sw/stl and runs it, in two layouts, then checks it with sw/stl_check
+make golden           # builds the library with sw/stl and runs it, in two layouts, then checks it with sw/stl_check
 ```
 
 A fault campaign:
@@ -86,7 +87,8 @@ make gate-report     # coverage by unit, and by instance of the RTL hierarchy
 
 ## Using the library
 
-`sw/stl/stl.h` is the interface. Every test is a function that takes no
+Take the directory `stl/`; no source file in it includes one outside it.
+`stl/include/stl.h` is the interface. Every test is a function that takes no
 arguments and returns `STL_PASS` (0) or something else. The tests are
 independent of one another.
 
@@ -100,7 +102,7 @@ if (stl_run(stl_regfile, STL_FLOW_STEP(STL_ID_REGFILE)) != STL_PASS) {
 
 Two of the tests need something from the system: `stl_trap` an address that
 answers with a bus error, `stl_irq` a way to raise interrupts. `stl_config.h`
-names both, for the testbench here. After changing it, or a test,
+in `stl/config/small/` names both, for the testbench here. After changing it, or a test,
 `make expected` writes the expected signatures again.
 
 The linker script of the system places two sections: `.stl_data`, the 200

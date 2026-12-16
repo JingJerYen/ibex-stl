@@ -10,7 +10,12 @@
 // a mismatch, trapped or never came back.
 
 #include "stl.h"
+#include "stl_config.h"
 #include "stl_tb.h"
+
+// The library knows nothing of the testbench but what stl_config.h says.
+_Static_assert(STL_CFG_IRQ_REG == STL_CTRL_BASE + STL_REG_IRQ, "stl_config.h");
+_Static_assert(STL_CFG_IRQ_LATER_REG == STL_CTRL_BASE + STL_REG_IRQ_LATER, "stl_config.h");
 
 struct stl_test {
   uint32_t id;

@@ -13,8 +13,6 @@
 #ifndef STL_CONFIG_H_
 #define STL_CONFIG_H_
 
-#include "stl_regs.h"
-
 // Two addresses at which a load, a store and an instruction fetch are each
 // answered with a bus error, and where a store does no harm. Between them
 // they should have every address bit at 0 and at 1. Used by stl_trap, which
@@ -33,8 +31,8 @@
 //                          wfi first.
 //   STL_CFG_IRQ_MASK       The interrupts that can be raised this way.
 //   STL_CFG_IRQ_NMI        Defined if bit 31 can be.
-#define STL_CFG_IRQ_REG (STL_CTRL_BASE + STL_REG_IRQ)
-#define STL_CFG_IRQ_LATER_REG (STL_CTRL_BASE + STL_REG_IRQ_LATER)
+#define STL_CFG_IRQ_REG 0x00020020
+#define STL_CFG_IRQ_LATER_REG 0x00020024
 #define STL_CFG_IRQ_MASK 0x7fff0888
 #define STL_CFG_IRQ_NMI
 

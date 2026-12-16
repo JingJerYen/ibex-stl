@@ -316,8 +316,8 @@ A long run of zeros is left out and the word after it given its address, so a
 program with something at the far end of the RAM stays small. `.dis` is the
 disassembly.
 
-`sw/smoke/` is a small C program for trying the testbench; `sw/stl/` is the
-library; `sw/stl_check/` checks that the library's tests leave the caller's
+`sw/smoke/` is a small C program for trying the testbench; `sw/stl/` runs the
+library, which is in `stl/`; `sw/stl_check/` checks that the library's tests leave the caller's
 registers and memory alone (see
 [library.md](library.md#the-check-of-the-library)). A program named in
-`STL_USERS` in the Makefile is linked with the library's tests.
+`STL_USERS` in the Makefile is linked with the library.
