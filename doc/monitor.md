@@ -31,7 +31,8 @@ the order of the tests and the timing.
 | stands for a system with | a timing watchdog only | a watchdog or monitor that checks values |
 
 Both use the same tests. The difference between their coverage is what a core
-that judges itself loses.
+that judges itself loses; [report.md](report.md#judged-by-a-monitor) has both
+figures.
 
 ## The protocol
 
@@ -144,9 +145,9 @@ are checked for their value only, not for the order of the tests.
 ## Faults in the monitor itself
 
 No block can show by itself that it is sound, the monitor no more than the
-core. The monitor is kept outside the fault list: the coverage figures of the
-monitored configuration take it to be independent of the core and working.
-This is an assumption of use. Systems usually make it hold in these ways:
+core. Its faults are in no fault list: the figures for a run judged by a
+monitor take the monitor to be independent of the core and working. This is an
+assumption of use. Systems usually make it hold in these ways:
 
 - **Independence**: another chip, clock or supply than the core's, so that
   one cause does not take out both.
@@ -158,7 +159,8 @@ This is an assumption of use. Systems usually make it hold in these ways:
 - **Its own self-test and pinging of the alarm path**: not in this block.
 
 In ISO 26262 terms its faults are latent: they do no harm until the core fails
-as well. The integrator accounts for them in the system's FMEDA.
+as well. The integrator accounts for them in the system's FMEDA; the
+[workbook](fmeda.md) has rows for them on the sheet Other hardware.
 
 ## Not in this version
 

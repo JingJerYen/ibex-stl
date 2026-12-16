@@ -6,11 +6,28 @@ detects: every stuck-at fault is injected in simulation, one at a time, and
 the outcome recorded. There are two fault lists, each with a flow of its own:
 the signals of the RTL, and the pins of a gate netlist of the core.
 
-**Status: early.** The flow runs end to end; the library has nine tests
-(register file, ALU, multiplier and divider, control and status registers,
-exceptions, interrupts, loads and stores, jumps and branches). The gate
-netlist is one of generic gates, made with Yosys; there is no cell library
-behind it.
+**Status: early.** The library has nine tests: register file, ALU, multiplier
+and divider, control and status registers, exceptions, interrupts, loads and
+stores, jumps and branches, instruction decoder. They are written for one
+configuration of the core, Ibex `small` (RV32IMC, no PMP, no instruction
+cache). Others are not supported yet.
+
+Stuck-at faults the library detects:
+
+| fault list | faults | detected | without the faults shown to have no effect |
+| --- | --- | --- | --- |
+| pins of the gate netlist | 113,240 | 89.78 % | 94.17 % |
+| signals of the RTL | 51,224 | 56.45 % | 75.97 % |
+
+The netlist is one of generic gates, made with Yosys; there is no cell library
+behind it. [doc/gate.md](doc/gate.md#what-it-gives-today) says why the two
+differ, and [doc/assumptions.md](doc/assumptions.md) what the figures ask of
+the system, a watchdog outside the core among it. Neither the library nor the
+figures have been assessed or certified by anybody.
+
+The [releases](https://github.com/JingJerYen/ibex-stl/releases) have the
+library as source and as an archive, with the reports of the campaigns that
+were run with it.
 
 ## What is here
 
@@ -23,24 +40,70 @@ behind it.
 | `tb/` | the testbench: one Ibex core (`small` configuration), a RAM, a control block |
 | `flow/stlflow/` | the fault-injection flow, at RTL level |
 | `flow/stlflow/gate/` | the same at gate level |
-| `stl.toml` | its configuration |
+| `stl.toml`, `rtl.f` | its configuration, and the Ibex sources it reads |
+| `scripts/` | what the Makefile calls: expected signatures, the check of the tools, the release |
 | `docker/` | an image with the tools |
 | `doc/` | the documentation |
 | `extra/` | not used by anything above: a result monitor for a system, a block outside the core that judges the tests' results, and its unit test |
 
-## What you need
+## Using the library
 
-- The Ibex sources (by default in `../ibex`)
+Take the directory `stl/`; no source file in it includes one outside it. A
+RISC-V GCC is enough to build it, with the command in
+[stl/README.md](stl/README.md). Or take what `make lib` builds from it, `libstl.a` and its
+headers: that has the configuration built in, so another system needs an
+archive of its own.
+
+`stl/include/stl.h` is the interface. Every test is a function that takes no
+arguments and returns `STL_PASS` (0) or something else. The tests are
+independent of one another.
+
+```c
+#include "stl.h"
+
+if (stl_run(stl_regfile, STL_FLOW_STEP(STL_ID_REGFILE)) != STL_PASS) {
+  /* the core is faulty */
+}
+```
+
+What the system has to provide:
+
+- **A caller in machine mode, with interrupts off**, and not in a trap handler.
+- **A watchdog outside the core, and a handler for unexpected traps.** A
+  faulty core may hang or trap instead of returning a result.
+- **A bus error and interrupts**, for two of the tests: `stl_trap` needs an
+  address that answers with a bus error, `stl_irq` a way to raise interrupts.
+  `stl_config.h` in `stl/config/small/` names both, for the testbench here.
+  After changing it, or a test, `make expected` writes the expected signatures
+  again; that needs the simulator (`make sim`).
+- **A place for two sections** in the linker script: `.stl_data`, the 200 bytes
+  of RAM the tests write to, and `.stl_far`, 184 bytes of code and constants
+  that should be far from the rest of the library. See
+  [doc/library.md](doc/library.md#memory).
+
+The whole list is in [doc/assumptions.md](doc/assumptions.md).
+
+## Running the flow: what you need
+
+- The [Ibex](https://github.com/lowRISC/ibex) sources, by default in `../ibex`.
+  The figures here are for commit `743aa1ac58a2`.
 - [Verilator](https://verilator.org) 5.052 or later
 - A RISC-V GCC that can build `rv32imc` (`riscv64-unknown-elf-gcc` by default)
 - Python 3.11 or later with [pyslang](https://pypi.org/project/pyslang/)
-- For the fault analysis (`make waive`) and the gate netlist
-  (`make gate-netlist`): [Yosys](https://github.com/YosysHQ/yosys) with the
-  [slang frontend](https://github.com/povik/yosys-slang), and for the
-  analysis the SAT solver `yices-sat`. All come with the
+- For the fault analysis (`make waive`) and the gate-level flow (`make
+  gate-*`): [Yosys](https://github.com/YosysHQ/yosys) with the
+  [slang frontend](https://github.com/povik/yosys-slang), and the SAT solver
+  `yices-sat`. All come with the
   [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build).
 - For the FMEDA workbook (`make fmeda`, and `make release`, which packs it)
   only: the Python package [openpyxl](https://pypi.org/project/openpyxl/)
+
+```sh
+git clone https://github.com/JingJerYen/ibex-stl.git
+git clone https://github.com/lowRISC/ibex.git
+git -C ibex checkout 743aa1ac58a2
+cd ibex-stl
+```
 
 Everything that is built goes to `../ibex-build`. Set `IBEX_ROOT` and `BUILD`
 to use other places; `VERILATOR`, `CROSS`, `PYTHON` and `YOSYS` name the tools.
@@ -74,7 +137,7 @@ the Ibex sources and the build directory stay on the host; the container has
 paths of its own, which win over those in `local.mk`. With rootless Podman,
 leave out `-u`.
 
-## Building and running
+## Running the flow: the commands
 
 The fault-free simulator and a program:
 
@@ -87,15 +150,18 @@ make sw PROG=smoke    # a program, in ../ibex-build/sw/smoke
 The library on the fault-free core:
 
 ```sh
-make golden           # builds the library with sw/stl and runs it, in two layouts and as an archive, then checks it with sw/stl_check
+make golden           # build the library, run it and check it; needs `make sim`
 make lib              # the library as an archive with its headers, in ../ibex-build/lib
 ```
 
-A fault campaign:
+`make golden` runs the library with different bus timings, in two layouts and
+linked from the archive, and then `sw/stl_check`. Every run has to pass.
+
+A fault campaign on the RTL:
 
 ```sh
 make faults     # list the fault sites and cut them into chunks
-make waive      # find the faults that cannot have any effect
+make waive      # find the faults that cannot have any effect (optional, needs Yosys)
 make sims       # build the simulators: one fault-free, one per chunk
 make golden     # build the library and run it on the fault-free core
 make campaign   # inject every fault
@@ -103,8 +169,8 @@ make report     # coverage by unit
 ```
 
 `make campaign` can be interrupted; run it again and it continues. `make waive`
-is optional and can be run at any point; the report takes it in when it is
-there. After `make faults`, run `make waive` again.
+can be run at any point; the report takes it in when it is there. After `make
+faults`, run `make waive` again.
 
 The same campaign on a gate netlist, with its results under
 `../ibex-build/gate`:
@@ -113,39 +179,11 @@ The same campaign on a gate netlist, with its results under
 make gate-netlist    # synthesise the core to gates
 make gate-faults     # list every pin of every cell and cut the list into chunks
 make gate-sims       # build the simulators: one of the netlist as it is, one per chunk
-make golden          # build the library, if it is not built yet
-make gate-campaign   # inject every fault
+make sim golden      # the RTL simulator and the library, if they are not built yet
+make gate-campaign   # inject every fault; about 25 minutes on 48 cores
 make gate-report     # coverage by unit, and by instance of the RTL hierarchy
 make fmeda           # a workbook to support a failure-mode analysis
 ```
-
-## Using the library
-
-Take the directory `stl/`; no source file in it includes one outside it. Or
-take what `make lib` builds from it, `libstl.a` and its headers: that has the
-configuration built in, so another system needs an archive of its own.
-
-`stl/include/stl.h` is the interface. Every test is a function that takes no
-arguments and returns `STL_PASS` (0) or something else. The tests are
-independent of one another.
-
-```c
-#include "stl.h"
-
-if (stl_run(stl_regfile, STL_FLOW_STEP(STL_ID_REGFILE)) != STL_PASS) {
-  /* the core is faulty */
-}
-```
-
-Two of the tests need something from the system: `stl_trap` an address that
-answers with a bus error, `stl_irq` a way to raise interrupts. `stl_config.h`
-in `stl/config/small/` names both, for the testbench here. After changing it, or a test,
-`make expected` writes the expected signatures again.
-
-The linker script of the system places two sections: `.stl_data`, the 200
-bytes of RAM the tests write to, and `.stl_far`, 184 bytes of code and
-constants that should be far from the rest of the library. See
-[doc/library.md](doc/library.md#memory).
 
 ## Making a release
 
@@ -175,6 +213,8 @@ another one.
   about the library, looking at single faults
 - [doc/monitor.md](doc/monitor.md): the result monitor block, its protocol and
   its registers
+- [doc/forceable.md](doc/forceable.md): how Verilator forces a signal, and why
+  a fault reaches the readers of its signal and nothing else
 - [doc/assumptions.md](doc/assumptions.md): what the library and the coverage
   figures assume about the system, and the limits of the flow
 

@@ -275,13 +275,13 @@ buffer nothing is waived.
 - **Waived faults.** All 5,281 passed with no output of the core differing.
 - **Against the RTL flow.** The output pin of a flop stuck is the fault on
   the register's bit in the RTL, where the RTL fault is on the register
-  itself and not on a port it is copied to. For 3,659 of the 3,810 pins
-  whose name is also a signal of the RTL fault list, the two runs are the
-  same in result, last cycle and signature. Of the other 151, 64 are a
+  itself and not on a port it is copied to. For 3,655 of the 3,810 such
+  faults whose name is also in the RTL fault list, the two runs are the
+  same in result, last cycle and signature. Of the other 155, 64 are a
   different bit under the same number (registers declared `[31:8]` and
   `[31:1]`; with the numbers set right they are the same too), 50 are the
-  instruction register, which the RTL has twice and synthesis once, and 8
-  belong to the re-encoded state machines. The last 29, on
+  instruction register, which the RTL has twice and synthesis once, and 9
+  belong to the re-encoded state machines. The last 32, on
   `instr_expanded_id_o`, were not traced.
 
 ## Limits

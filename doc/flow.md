@@ -9,7 +9,7 @@ the result is in [report.md](report.md).
 | fault list | `make faults` | lists the fault sites, cuts them into chunks | `faults/` |
 | analysis | `make waive` | finds the faults without effect (optional) | `faults/waive.csv`, `analysis/` |
 | simulators | `make sims` | one fault-free, one per chunk | `sim/` |
-| program | `make golden` | builds the library, runs it fault-free | `sw/stl/` |
+| program | `make golden` | builds the library, runs it fault-free | `sw/`, `lib/` |
 | campaign | `make campaign` | one run per fault | `campaign/stl/results.db` |
 | report | `make report` | the tables | |
 
@@ -93,9 +93,9 @@ Every line about the run starts with `STL`, an event and `key=value` fields:
 
 ```
 STL ARMED cycle=0 signal=... bit=0 sa=0
-STL INJECT cycle=176 signal=... bit=0 sa=0
-STL SIG cycle=3176 test=1 value=0xa24fcfec
-STL END cycle=3188 result=FAIL test=1 signature=0xa24fcfec obs_hash=0x... obs=differs obs_first_diff=3176
+STL INJECT cycle=74 signal=... bit=0 sa=0
+STL SIG cycle=3072 test=1 value=0xa24fcfec
+STL END cycle=3084 result=FAIL test=1 signature=0xa24fcfec obs_hash=0x... obs=differs obs_first_diff=3072
 ```
 
 `result` is `PASS`, `FAIL`, `TRAP`, `TIMEOUT` (the cycle limit was reached),
@@ -198,17 +198,16 @@ forced signal: [forceable.md](forceable.md) shows why, on a toy design.
 2. **A check of every simulator.** Each chunk's simulator runs the program
    without a fault and must behave exactly like `golden`: same result, same
    length, same outputs in every cycle, and a pass from the monitor. One that
-   does not is not used: its
-   faults get no result, the campaign fails, and the report counts them as not
-   detected.
+   does not is not used: its faults get no result, the campaign fails, and the
+   report counts them as not detected.
 3. **One run per fault**, on the simulator of its chunk. The fault is forced
    through VPI and read back to make sure it took.
 
 Results go into the database as they come in. A campaign that was interrupted
 continues where it stopped; `make campaign RUN_FLAGS=--fresh` starts over, which
 is needed after the program or the fault list has changed. Other flags
-(`PYTHONPATH=flow python3 -m stlflow run --help`) limit a run to some chunks or to a number of
-faults per chunk, for a quick look.
+(`PYTHONPATH=flow python3 -m stlflow run --help`) limit a run to some chunks or
+to a number of faults per chunk, for a quick look.
 
 How a run is classified is in [report.md](report.md#the-outcomes).
 
@@ -317,7 +316,7 @@ program with something at the far end of the RAM stays small. `.dis` is the
 disassembly.
 
 `sw/smoke/` is a small C program for trying the testbench; `sw/stl/` runs the
-library, which is in `stl/`; `sw/stl_check/` checks that the library's tests leave the caller's
-registers and memory alone (see
+library, which is in `stl/`; `sw/stl_check/` checks that the library's tests
+leave the caller's registers and memory alone (see
 [library.md](library.md#the-check-of-the-library)). A program named in
 `STL_USERS` in the Makefile is linked with the library.

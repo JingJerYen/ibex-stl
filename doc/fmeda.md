@@ -19,11 +19,11 @@ make fmeda
 | `stl-fmeda.csv` | the measured rows, one per part, for tools |
 
 `stl` is the name of the campaign (`CAMPAIGN`). The workbook needs the Python
-package [openpyxl](https://pypi.org/project/openpyxl/) (3.1 was used); nothing
-else in the flow does, and without it only the CSV file is written. `make
-fmeda` needs no Yosys and no simulator, only the campaign's `results.db`,
-`sites.csv` and `waive.csv`. Like the report, it reads the waive list again
-into the database.
+package [openpyxl](https://pypi.org/project/openpyxl/) (3.1 was used); without
+it only the CSV file is written. `make fmeda` needs no Yosys and no simulator,
+only the campaign's `results.db`, `sites.csv` and `waive.csv`. Like the report,
+it reads the waive list again into the database. A release has both files in
+`reports/`.
 
 It writes both files anew and with empty inputs: keep a workbook you have
 filled in somewhere else.

@@ -77,11 +77,12 @@ back before it returns, with these exceptions:
 - `stl_csr` stops `mcycle` and `minstret` while it runs. They come back behind
   by the length of the test; if the caller had them stopped, they come back as
   they were. `stl_decode` does the same to `minstret` for a few instructions.
-- `stl_trap` and `stl_irq` raise and return from traps, and `stl_csr` writes
-  the Ibex register `cpuctrlsts`. The core's `double_fault_seen_o` output is
-  not raised by any of it, provided the test was not called from a handler.
+- `stl_trap`, `stl_irq` and `stl_decode` raise and return from traps, and
+  `stl_csr` writes the Ibex register `cpuctrlsts`. The core's
+  `double_fault_seen_o` output is not raised by any of it, provided the test
+  was not called from a handler.
 
-### The system around `stl_trap` and `stl_irq`
+### The system around `stl_trap`, `stl_irq` and `stl_csr`
 
 - The two addresses given for bus errors answer a load, a store and a fetch
   with an error, and a store to them does nothing else. The word behind each
@@ -110,8 +111,11 @@ back before it returns, with these exceptions:
 
 ## Limits
 
-- **RTL, not gates.** A fault is a bit of an RTL signal. The fault list and the
-  coverage are not comparable with figures from a synthesized netlist.
+- **Two fault lists, two figures.** In the RTL flow a fault is a bit of a
+  signal, in the gate-level flow a pin of a cell. The coverage of one cannot be
+  quoted for the other; see [gate.md](gate.md#what-it-gives-today). The
+  gate-level flow has [limits of its own](gate.md#limits), its generic netlist
+  above all.
 - **Two-state simulation, assertions off.** A fault drives the design into
   states its assertions rule out, and they would stop the simulation.
 - **The bus never makes the core wait in a campaign.** The testbench grants

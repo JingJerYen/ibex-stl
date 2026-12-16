@@ -18,7 +18,7 @@
 //     get into debug mode by itself, so the logic that only works in debug
 //     mode never does anything.
 //   - The inputs that are ports here can do anything. That includes the
-//     interrupts, even while no test uses them.
+//     interrupts, also while a test that does not use them runs.
 //   - The outputs that are ports here are the observation points: a fault
 //     that cannot reach any of them cannot be seen from outside the core. The
 //     outputs left unconnected are not watched by anything.

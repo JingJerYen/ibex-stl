@@ -13,6 +13,7 @@ OUT := $(BUILD)/monitor_test
 
 .PHONY: test
 test:
+	@mkdir -p $(OUT)
 	$(VERILATOR) --binary --timing -Wall --top-module stl_monitor_tb -Mdir $(OUT) \
 	    $(ROOT)/extra/stl_monitor.sv $(ROOT)/extra/stl_monitor_tb.sv
 	$(OUT)/Vstl_monitor_tb

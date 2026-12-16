@@ -146,8 +146,9 @@ dump_c/Vtop_055_dfg-optimize.tree
 
 Every read of `c` that remains is in logic Verilator adds for the force: the
 assignments to `c__VforceRd` and to another helper of its own,
-`c__VforceRHS0__TOP`. No other reader is left on `c`. The numbers and names of the passes are those of Verilator
-5.052 and may differ in other versions. Read together:
+`c__VforceRHS0__TOP`. No other reader is left on `c`. The numbers and names of
+the passes are those of Verilator 5.052 and may differ in other versions. Read
+together:
 
 | pass | the tree afterwards |
 | --- | --- |

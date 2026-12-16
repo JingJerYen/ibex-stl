@@ -102,10 +102,9 @@ signatures must not change with that.
 Nor with where the library is. `make golden` links it once more with a second
 linker script, `sw/stl_check/alternate_layout.ld`, that has the code, the data,
 `.stl_far` and the stack in other places. That run has to pass with the same
-`stl_expected.h`. A test that lets an address into its
-signature, the stack pointer or the address of its data, fails there; in the
-place it was written for it passes, since the expected values were made in
-that place.
+`stl_expected.h`. A test that lets an address into its signature, the stack
+pointer or the address of its data, fails there; in the place it was written
+for it passes, since the expected values were made in that place.
 
 What does change with the place is how long the tests take: 159,024 cycles
 or 162,066 for all of them, depending on which half of a word the code starts
@@ -144,14 +143,14 @@ which is 0 only if the test returned 0 and the counter moved by exactly
 | another test ran | that test's `STEP` | non-zero |
 
 An example from a campaign: bit 4 of the data read from the bus stuck at 0.
-`stl_main` loads the address of `stl_regfile`, `0x0010057a`, from its table,
-and gets `0x0010056a`. That is four instructions before the end of the test in
+`stl_main` loads the address of `stl_regfile`, `0x00106414`, from its table,
+and gets `0x00106404`. That is four instructions before the end of the test in
 front of it: they run, and return, with `a0` still 0 from start-up. Without the
 counter this is a pass. With it:
 
 ```
-STL SIG cycle=211 test=1 value=0x1e2e3c4c
-STL END cycle=223 result=FAIL test=1 signature=0x1e2e3c4c
+STL SIG cycle=107 test=1 value=0x1e2e3c4c
+STL END cycle=119 result=FAIL test=1 signature=0x1e2e3c4c
 ```
 
 `0x1e2e3c4c` is `STL_FLOW_STEP(1)`: the test returned 0, and the counter had
@@ -338,9 +337,9 @@ at once in the order of their priority, with and without their enable bits,
 in user mode, as the wake-up of `wfi`, and the non-maskable one with what its
 return restores. Inside the handler of the non-maskable interrupt `mepc`,
 `mcause` and `mstatus` are written and read back: the core holds their former
-values aside then, and none of that may show in what is written. The handler folds in which vector was entered, the cause, the
-status register, and whether the interrupt was taken at the instruction after
-the one that enabled it.
+values aside then, and none of that may show in what is written. The handler
+folds in which vector was entered, the cause, the status register, and whether
+the interrupt was taken at the instruction after the one that enabled it.
 
 **`stl_loadstore`** works on a few words of its own: patterns written and read
 back, stores and loads of every width at each of the four byte offsets, which

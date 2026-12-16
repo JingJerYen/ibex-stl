@@ -1,7 +1,9 @@
 # Reading the report
 
 `make report` prints what a campaign found. This page explains the tables, what
-each outcome says about the library, and how to dig further.
+each outcome says about the library, and how to dig further. It is written for
+a campaign on the RTL. `make gate-report` prints the same tables for one on the
+gate netlist, and one more; see [gate.md](gate.md#the-report).
 
 The figures used as examples are from the library as it is now, with nine
 tests, and with the analysis of faults without effect (`make waive`) run. They
@@ -79,9 +81,10 @@ for another reason: the fault sent the program down the failure path, or `main`
 returned without a result and the start-up code reported for it.
 
 **trap** needs a handler that reports the trap, which the start-up code here
-has. The traps that `stl_trap` and `stl_irq` raise on purpose go to handlers of
-their own and are not counted here; any trap that reaches the start-up code is
-taken for a failure. Look at the causes before relying on this column:
+has. The traps that `stl_trap`, `stl_irq` and `stl_decode` raise on purpose go
+to handlers of their own and are not counted here; any trap that reaches the
+start-up code is taken for a failure. Look at the causes before relying on this
+column:
 
 ```sql
 SELECT value AS mcause, COUNT(*) FROM result
@@ -288,10 +291,9 @@ The program tells the testbench which test it is about to run, and it stops at
 the first one that does not pass, so a fault is counted under the first test
 that catches it: a test that runs late gets what the ones before it left. The
 numbers are those of `STL_ID_<NAME>` in `stl.h`. `other` is a run in which no
-test had been announced yet, or
-in which the fault changed the number on its way out. Most hangs are there: the
-core stopped working as soon as the fault was injected, and no test can take
-the credit.
+test had been announced yet, or in which the fault changed the number on its
+way out. Most hangs are there: the core stopped working as soon as the fault
+was injected, and no test can take the credit.
 
 ```
 961 results were read from a status word with one wrong bit: 486 FAIL, 475 TRAP
@@ -356,8 +358,9 @@ the program is next to it, in `$B/sw/stl/stl.dis`.
 
 ## What the figures do not say
 
-- They are for RTL signals, not for the gates of a netlist. Neither the number
-  of faults nor the coverage can be compared with gate-level figures.
+- They are for RTL signals, not for the gates of a netlist. The gate-level flow
+  has figures of its own for the same program, and they are higher; why the
+  two differ is in [gate.md](gate.md#what-it-gives-today).
 - `trap` depends on the memory map, `hang` and `abnormal` on a watchdog outside
   the core. Only `sig` is the library alone.
 - The monitor's figures are those of a model without faults of its own, and
