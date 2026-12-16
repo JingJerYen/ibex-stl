@@ -7,6 +7,9 @@ Yosys reads the RTL through its slang frontend, flattens it and maps every
 word-level cell to gates. Nothing is optimised: the netlist has the structure
 of the RTL, and wires keep their hierarchical RTL names.
 
+It has to be the design the simulator runs, also with a fault in it. There is
+one thing Yosys takes for granted that a fault can break; see _in_order.
+
 Every bit of the netlist is a small integer. 0 and 1 are the constants, and
 one more id (Netlist.x) stands for every bit that is undriven or `x`.
 """
@@ -16,6 +19,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -87,6 +91,34 @@ def _prepare_sources(cfg: Config, out_dir: Path) -> list[Path]:
     return fixed
 
 
+_QUALIFIER = re.compile(r"\b(?:unique0?|priority)\s+(?=(?:case[xz]?|if)\b)")
+_FLIST_PATH = re.compile(r"\$\{IBEX_ROOT\}/([^\s+]+)")
+
+
+def _in_order(cfg: Config, out_dir: Path, rewritten: list[Path]) -> Path:
+    """A copy of the sources without `unique` and `priority`; returns its root.
+
+    `unique case` promises that no two branches apply at once, and Yosys uses
+    the promise: it may test the branches in any order, or drop one that does
+    what the default does. In the fault-free core the promise holds. A stuck
+    select signal breaks it. The simulator then takes the first branch that
+    applies, and so must the netlist, or a fault that does have an effect is
+    found to have none.
+    """
+    tree = out_dir / "sources"
+    shutil.rmtree(tree, ignore_errors=True)
+    for name in dict.fromkeys(_FLIST_PATH.findall(cfg.flist.read_text())):
+        path = cfg.ibex_root / name
+        for src in sorted((path if path.is_dir() else path.parent).glob("*.*v*")):
+            dst = tree / src.relative_to(cfg.ibex_root)
+            if src.suffix in (".sv", ".svh", ".v", ".vh") and not dst.exists():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_text(_QUALIFIER.sub("", src.read_text()))
+    for path in rewritten:
+        path.write_text(_QUALIFIER.sub("", path.read_text()))
+    return tree
+
+
 def synthesise(cfg: Config) -> Path:
     """Run Yosys; returns the path of the netlist it wrote."""
     out_dir = cfg.build / "analysis"
@@ -94,7 +126,8 @@ def synthesise(cfg: Config) -> Path:
     out = out_dir / "netlist.json"
     # A file named on the command line wins over the same module found
     # through the library directories of the file list.
-    sources = [*_prepare_sources(cfg, out_dir), *cfg.testbench[:-1]]
+    rewritten = _prepare_sources(cfg, out_dir)
+    sources = [*rewritten, *cfg.testbench[:-1]]
     read = ["read_slang", *map(str, sources), "-f", str(cfg.flist), "--top", cfg.analysis_top,
             *(a for d in cfg.defines for a in ("-D", d)), *_SLANG_ARGS]
     script = out_dir / "netlist.ys"
@@ -108,7 +141,7 @@ def synthesise(cfg: Config) -> Path:
         "",
     ]))
     log = out_dir / "netlist.yosys.log"
-    env = {**os.environ, "IBEX_ROOT": str(cfg.ibex_root)}
+    env = {**os.environ, "IBEX_ROOT": str(_in_order(cfg, out_dir, rewritten))}
     try:
         rc = subprocess.run([cfg.yosys, "-q", "-l", str(log), str(script)], env=env,
                             capture_output=True, text=True).returncode

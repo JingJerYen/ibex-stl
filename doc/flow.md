@@ -238,6 +238,14 @@ reasons, or none:
 `flow/stlflow/waive.py` describes both in full. The analysis only waives what
 it can show; in doubt a fault is kept.
 
+The netlist has to do what the simulator does, with a fault in it as well.
+Therefore Yosys gets a copy of the sources without the words `unique` and
+`priority`. `unique case` promises that no two branches apply at once, and
+Yosys makes use of that: a branch that does the same as the default is left
+out. With a stuck select signal two branches can apply. The simulator then
+takes the first one, the netlist would take the other, and the fault would be
+found to have no effect although it has one.
+
 Waiving changes the report and nothing else. The waived faults are injected
 like any other, as a check on the analysis: each must pass with no output of
 the core differing in any cycle. One that does anything else is reported as an

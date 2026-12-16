@@ -17,7 +17,7 @@ Stuck-at faults the library detects:
 | fault list | faults | detected | without the faults shown to have no effect |
 | --- | --- | --- | --- |
 | pins of the gate netlist | 113,240 | 89.78 % | 94.17 % |
-| signals of the RTL | 51,224 | 56.45 % | 75.97 % |
+| signals of the RTL | 51,224 | 56.45 % | 75.96 % |
 
 The netlist is one of generic gates, made with Yosys; there is no cell library
 behind it. [doc/gate.md](doc/gate.md#what-it-gives-today) says why the two

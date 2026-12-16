@@ -36,7 +36,7 @@ sqlite3 -header -column ../ibex-build/campaign/stl/results.db
 unit          faults  waived    kept      sig     trap     hang abnormal observed   silent
 fetch           4708     839    3869      490      771     1504      157       99      848
 ...
-total          51224   13163   38061    19910     3346     5069      590      294     8852
+total          51224   13159   38065    19910     3346     5069      590      294     8856
 ```
 
 `faults` is every fault of the unit, `waived` the ones the analysis showed to
@@ -47,7 +47,7 @@ exactly one outcome.
 ```
                   -------- all faults --------        ------ without waived ------
 unit               sig   +trap   +hang    +abn         sig   +trap   +hang    +abn
-total            38.87   45.40   55.30   56.45       52.31   61.10   74.42   75.97
+total            38.87   45.40   55.30   56.45       52.31   61.10   74.41   75.96
 ```
 
 Coverage, in percent. The columns add up from left to right: `+trap` is
@@ -304,8 +304,8 @@ takes a word that is one bit away from a value to be that value. This line says
 how often that happened. The word as written is in `result.detail`.
 
 ```
-waived: 11359 CONST0, 127 CONST1, 1677 UNOBSERVABLE
-all 13163 waived faults that were simulated passed silently, as the analysis says
+waived: 11359 CONST0, 127 CONST1, 1673 UNOBSERVABLE
+all 13159 waived faults that were simulated passed silently, as the analysis says
 ```
 
 Waived faults are injected like any other. Each must come out `silent`; one
