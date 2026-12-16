@@ -6,11 +6,11 @@ detects: every stuck-at fault is injected in simulation, one at a time, and
 the outcome recorded. There are two fault lists, each with a flow of its own:
 the signals of the RTL, and the pins of a gate netlist of the core.
 
-**Status: early.** The library has nine tests: register file, ALU, multiplier
-and divider, control and status registers, exceptions, interrupts, loads and
-stores, jumps and branches, instruction decoder. They are written for one
-configuration of the core, Ibex `small` (RV32IMC, no PMP, no instruction
-cache). Others are not supported yet.
+The library has nine tests: register file, ALU, multiplier and divider,
+control and status registers, exceptions, interrupts, loads and stores, jumps
+and branches, instruction decoder. They are written for one configuration of
+the core, Ibex `small` (RV32IMC, no PMP, no instruction cache). Others are not
+supported yet.
 
 Stuck-at faults the library detects:
 
