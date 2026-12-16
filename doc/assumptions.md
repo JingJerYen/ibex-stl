@@ -55,7 +55,8 @@ map sees other traps; see [report.md](report.md#the-outcomes).
 
 - Machine mode, with interrupts off while a test runs. `stl_regfile` uses every
   register, the stack pointer included, and `stl_loadstore` points the stack
-  pointer at its own data for a few instructions. A test that works on
+  pointer at its own data for a few instructions, as `stl_trap` does with
+  Zcmp, and `stl_zc` for nearly all of its run. A test that works on
   `mstatus` or `mie` turns interrupts off itself, but a non-maskable interrupt
   cannot be turned off: one that arrives during `stl_csr`, `stl_trap`,
   `stl_irq` or `stl_decode` is lost or makes the test fail.
@@ -130,9 +131,13 @@ back before it returns, with these exceptions:
   a late grant is not exercised, so its faults cannot be detected here. The
   testbench can make the core wait (`+bus_wait`); that is used to check that
   the signatures do not depend on timing, not for the fault runs.
-- **Not everything is tested in the larger configurations.** The tests are
-  those for `small`. They run on the configurations with Zcb and Zcmp, a PMP
-  and bit manipulation, but none of them exercises these.
+- **Not everything is tested in the larger configurations.** No test exercises
+  a PMP, nor bit manipulation beyond the three instructions `stl_zc`
+  reaches by their 16-bit forms: `sext.b`, `sext.h` and `zext.h`.
+- **The last steps of `cm.popret` and `cm.popretz` are never held up.** The
+  decoder has to stay at a step of these instructions while the one before it
+  is not done. `stl_zc` sees to that for the loads, the stores and the moves,
+  but nothing in the core makes the steps after the last load wait.
 - **Debug mode is not tested.** The debug request is tied off (see above),
   and a program cannot get there by itself.
 - **The high address bits never change.** Code and data are in one megabyte,

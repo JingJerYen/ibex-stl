@@ -45,6 +45,7 @@
 //   a5  scratch, for the handler too
 //   t6  base register of two accesses that are refused
 //   a2  the block the application's registers are saved in
+//   a6  the stack pointer, while another one is in its place
 
 // `insn` traps. Afterwards, fold the status register the handler's mret left.
 .macro TRAP insn:vararg
@@ -288,6 +289,20 @@ stl_trap:
   TRAP lbu t6, -1(t6)
   TRAP sb  t6, -1(t6)
   TRAP ecall
+#ifdef STL_CFG_ZCMP
+  // cm.push and cm.pop, whose first access is refused: nothing of the rest is
+  // done, and the next one starts at its beginning.
+  addi a6, sp, 0
+  addi sp, a3, 4
+  TRAP .2byte 0xb852, 0x0001       // cm.push {ra, s0}, -16
+  TRAP .2byte 0xb8f2, 0x0001       // cm.push {ra, s0-s11}, -64
+  addi sp, a3, -12
+  TRAP .2byte 0xba52, 0x0001       // cm.pop {ra, s0}, 16
+  TRAP .2byte 0xbe62, 0x0001       // cm.popret {ra, s0-s1}, 16
+  sub  a4, sp, a3
+  SIG_ACC a0, a4, a1
+  addi sp, a6, 0
+#endif
   // an instruction fetch: the trap is at the address itself
   li   t3, \addr
   la   t4, 772f

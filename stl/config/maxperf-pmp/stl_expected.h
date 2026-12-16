@@ -14,10 +14,11 @@
 #define STL_EXPECTED_ALU       0x7843fbf9
 #define STL_EXPECTED_MULDIV    0x420d008e
 #define STL_EXPECTED_CSR       0x8ea1973b
-#define STL_EXPECTED_TRAP      0x45256a8d
+#define STL_EXPECTED_TRAP      0x85a71ada
 #define STL_EXPECTED_IRQ       0xd89cb19c
 #define STL_EXPECTED_LOADSTORE 0x1feb0841
 #define STL_EXPECTED_BRANCH    0x53718372
-#define STL_EXPECTED_DECODE    0xe0ff3fb7
+#define STL_EXPECTED_DECODE    0xe8b00b38
+#define STL_EXPECTED_ZC        0x26c21be7
 
 #endif  // STL_EXPECTED_H_

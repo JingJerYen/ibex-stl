@@ -308,7 +308,11 @@ main:
   ROUND_0 stl_loadstore, STL_ID_LOADSTORE
   ROUND_0 stl_branch, STL_ID_BRANCH
   ROUND_0 stl_decode, STL_ID_DECODE
+#if defined(STL_CFG_ZCB) || defined(STL_CFG_ZCMP)
+  ROUND_0 stl_zc, STL_ID_ZC
 
+  ROUND_1 stl_zc, STL_ID_ZC
+#endif
   ROUND_1 stl_decode, STL_ID_DECODE
   ROUND_1 stl_branch, STL_ID_BRANCH
   ROUND_1 stl_loadstore, STL_ID_LOADSTORE

@@ -5,7 +5,7 @@ each outcome says about the library, and how to dig further. It is written for
 a campaign on the RTL. `make gate-report` prints the same tables for one on the
 gate netlist, and one more; see [gate.md](gate.md#the-report).
 
-The figures used as examples are from the library as it is now, with nine
+The figures used as examples are from the library in the configuration `small`, with nine
 tests, and with the analysis of faults without effect (`make waive`) run. They
 are here to show how to read a report, not as a result to quote.
 

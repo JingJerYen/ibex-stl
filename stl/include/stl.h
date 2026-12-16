@@ -49,6 +49,7 @@
 #define STL_ID_LOADSTORE 7
 #define STL_ID_BRANCH 8
 #define STL_ID_DECODE 9
+#define STL_ID_ZC 10
 
 // Flow counter
 //
@@ -73,6 +74,7 @@ uint32_t stl_irq(void);      // interrupts, wfi, the non-maskable one; see stl_c
 uint32_t stl_loadstore(void);  // loads and stores: every width, offset and alignment
 uint32_t stl_branch(void);   // jumps, branches and the return addresses they leave
 uint32_t stl_decode(void);   // decoder: the encodings next to the valid ones are refused
+uint32_t stl_zc(void);       // Zcb, Zcmp; there only if the core has them, see stl_config.h
 
 extern volatile uint32_t stl_flow;
 

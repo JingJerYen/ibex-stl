@@ -170,7 +170,8 @@ caller whose branch to the failure path does not work. See
    with `STL_RETURN STL_ID_<NAME>, STL_EXPECTED_<NAME>`. Both macros use
    `t0`-`t2`.
 3. Add it to `tests[]` in `sw/stl/stl_main.c`.
-4. `make expected`, and commit the new `stl_expected.h` with the test.
+4. `make expected` for every configuration, and commit the new
+   `stl_expected.h` files with the test.
 5. Add it to both rounds in `sw/stl_check/stl_check.S`, and run `make golden`.
 
 A test has to leave the callee-saved registers, `sp`, `gp` and `tp` as it found
@@ -191,7 +192,7 @@ this; see [below](#the-check-of-the-library).
 
 ## What the system has to tell the library
 
-Seven of the tests need nothing from outside the core. Two need something from
+All but two of the tests need nothing from outside the core. Two need something from
 the system, and `stl_config.h` is where it is named. The files in
 `stl/config/` describe the testbench.
 
@@ -206,11 +207,12 @@ the interrupt register `stl_irq` is not built. A change here changes the
 signatures: run `make expected` again.
 
 The same file says what the core has beyond RV32IMC: `STL_CFG_ZCB`,
-`STL_CFG_ZCMP`, `STL_CFG_PMP`, `STL_CFG_BITMANIP`. Two tests depend on it.
+`STL_CFG_ZCMP`, `STL_CFG_PMP`, `STL_CFG_BITMANIP`. Three tests depend on it.
+`stl_zc` tests Zcb and Zcmp, and is not there without them.
 `stl_decode` and `stl_trap` expect a trap where the core has no instruction or
 no register, and leave out those that this core has. With a PMP, user mode may
 do nothing until an entry allows it, so `stl_trap` opens entry 0 for its
-user-mode part. Nothing tests the extensions themselves yet.
+user-mode part. Nothing tests the PMP or bit manipulation themselves yet.
 
 The other tests are the same code in every configuration. The signature of
 `stl_csr` differs nevertheless: it measures how many cycles a multiplication
@@ -224,7 +226,7 @@ own, and the linker script of the system has to place them.
 
 | section | holds | size | where |
 | --- | --- | --- | --- |
-| `.stl_data` | every word the tests write: the registers they put aside, the words `stl_loadstore` works on, the flow counter | 200 bytes, 208 with a PMP | anywhere in RAM; needs no initial value |
+| `.stl_data` | every word the tests write: the registers they put aside, the words `stl_loadstore` works on, the flow counter | 200 bytes; 168 more with Zcb or Zcmp, 8 more with a PMP | anywhere in RAM; needs no initial value |
 | `.stl_far` | a little code of `stl_branch`, four constants of `stl_loadstore`; read, never written | 184 bytes | with the code, as far from the rest of the library as the memory allows |
 
 The tests do not use the stack, and write nowhere else.
@@ -257,7 +259,7 @@ for everything:
 0x0010_0100  | .text                    |  start-up code, main, the tests
              | .rodata                  |  operand tables
              | .data, .bss              |  of the program around the library
-             | .stl_data      200 bytes |  all the tests write to
+             | .stl_data      200 bytes |  all the tests write to, in `small`
              +--------------------------+
              |                          |
              | free                     |  one piece
@@ -384,6 +386,21 @@ are valid and do nothing here, follow, and a row of trapping instructions
 over which `minstret` must not count. The test takes over the trap vector
 like `stl_trap` does.
 
+**`stl_zc`** tests the 16-bit instructions of Zcb and Zcmp, each if the core
+has it. Those of Zcb are short forms of others and are treated like the 16-bit
+forms in `stl_alu`: a few operands each. One of Zcmp is carried out as a row
+of instructions that the decoder makes one after the other. `cm.push` and
+`cm.pop` run with every list of registers and every adjustment of the stack
+pointer, which points into the test's own data meanwhile; everything a push
+could have written and every register a pop could have loaded goes into the
+signature. `cm.popret` and `cm.popretz` return to an address that was pushed,
+and `cm.mvsa01` and `cm.mva01s` move to and from every register they can name.
+The decoder has to stay at a step for as long as the one before is not done.
+That is brought about with a stack pointer that is not aligned, which makes
+two accesses of every store and load, and with moves behind a division or a
+load they have to wait for. What happens when the first access of a push or a
+pop traps is in `stl_trap`.
+
 In the configuration `small`:
 
 | test | code, bytes | cycles on the testbench |
@@ -401,7 +418,9 @@ In the configuration `small`:
 The vector tables and handlers of `stl_trap`, `stl_irq` and `stl_decode` come
 on top, some 1,300 bytes, and what the alignment of the three tables to 256
 bytes leaves empty. From the first test to the last it is 162,100 cycles on
-the testbench.
+the testbench. In `maxperf`, where `stl_zc` is there as well, it has 7,272
+bytes and takes 22,800 cycles of 177,200; the single-cycle multiplier makes
+some of the others shorter.
 
 ## The check of the library
 

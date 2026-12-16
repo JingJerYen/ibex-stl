@@ -10,7 +10,8 @@ The library has nine tests: register file, ALU, multiplier and divider,
 control and status registers, exceptions, interrupts, loads and stores, jumps
 and branches, instruction decoder. They were written for the Ibex
 configuration `small` (RV32IMC, no PMP, no instruction cache), and run on
-[four others](#other-configurations-of-the-core) as well.
+[four others](#other-configurations-of-the-core) as well. Those have a tenth,
+for the 16-bit instructions of Zcb and Zcmp.
 
 Stuck-at faults the library detects in `small`:
 
@@ -78,7 +79,7 @@ What the system has to provide:
   After changing it, or a test, `make expected` writes the expected signatures
   again; that needs the simulator (`make sim`).
 - **A place for two sections** in the linker script: `.stl_data`, the 200 bytes
-  of RAM the tests write to, and `.stl_far`, 184 bytes of code and constants
+  of RAM the tests write to (368 with Zcb or Zcmp), and `.stl_far`, 184 bytes of code and constants
   that should be far from the rest of the library. See
   [doc/library.md](doc/library.md#memory).
 
@@ -204,17 +205,19 @@ the configurations do not get in each other's way.
 | `CONFIG` | what it adds | has no test yet | RTL faults | detected | without those of no effect |
 | --- | --- | --- | --- | --- | --- |
 | `small` | | | 51,224 | 56.45 % | 75.96 % |
-| `maxperf` | write-back stage, branch target ALU, single-cycle multiplier, Zcb, Zcmp | Zcb, Zcmp | 52,208 | 58.46 % | 77.45 % |
-| `maxperf-pmp` | the same, and a PMP with 16 entries | Zcb, Zcmp, PMP | 64,426 | 47.92 % | 59.28 % |
-| `maxperf-pmp-bmbalanced` | the same, and bit manipulation | Zcb, Zcmp, PMP, bit manipulation | | not measured | |
-| `maxperf-pmp-bmfull` | the same, and more of it | Zcb, Zcmp, PMP, bit manipulation | | not measured | |
+| `maxperf` | write-back stage, branch target ALU, single-cycle multiplier, Zcb, Zcmp | | 52,208 | 58.58 % | 77.61 % |
+| `maxperf-pmp` | the same, and a PMP with 16 entries | PMP | 64,426 | 48.01 % | 59.39 % |
+| `maxperf-pmp-bmbalanced` | the same, and bit manipulation | PMP, bit manipulation | | not measured | |
+| `maxperf-pmp-bmfull` | the same, and more of it | PMP, bit manipulation | | not measured | |
 
-All nine tests pass on a fault-free core of each. What has no test shows in
-the figures only in part: the instructions of Zcb and Zcmp are decoded inside
-`case` statements, where the RTL has no signals to inject a fault into, so the
-gap is in the gate netlist. No complete campaign at gate level has been run for
-any of them but `small`. The library has not been adapted to the other names
-in `ibex_configs.yaml`.
+At gate level there is a complete campaign for `small` and for `maxperf`, where
+127,565 of 140,688 faults are detected: 90.67 %, and 93.78 % without those of no
+effect. Zcb and Zcmp show there and hardly on the RTL: their instructions are
+decoded inside `case` statements, where the RTL has no signals to inject a
+fault into.
+
+All tests pass on a fault-free core of each configuration. The library has not
+been adapted to the other names in `ibex_configs.yaml`.
 
 ## Making a release
 

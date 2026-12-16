@@ -33,6 +33,9 @@ static const struct stl_test tests[] = {
     {STL_ID_LOADSTORE, STL_FLOW_STEP(STL_ID_LOADSTORE), stl_loadstore},
     {STL_ID_BRANCH, STL_FLOW_STEP(STL_ID_BRANCH), stl_branch},
     {STL_ID_DECODE, STL_FLOW_STEP(STL_ID_DECODE), stl_decode},
+#if defined(STL_CFG_ZCB) || defined(STL_CFG_ZCMP)
+    {STL_ID_ZC, STL_FLOW_STEP(STL_ID_ZC), stl_zc},
+#endif
 };
 
 #define NUM_TESTS (sizeof(tests) / sizeof(tests[0]))
