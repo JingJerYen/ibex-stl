@@ -25,6 +25,9 @@ fmeda` needs no Yosys and no simulator, only the campaign's `results.db`,
 `sites.csv` and `waive.csv`. Like the report, it reads the waive list again
 into the database.
 
+It writes both files anew and with empty inputs: keep a workbook you have
+filled in somewhere else.
+
 The file holds formulas and no results. Excel and LibreOffice calculate when
 they open it; a viewer that does not shows empty cells.
 

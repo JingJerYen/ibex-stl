@@ -76,6 +76,6 @@ def main(cfg: Config, args) -> int:
 
     if args.gate_cmd == "fmeda":
         from . import fmeda
-        return fmeda.run(cfg, args.name)
+        return fmeda.run(cfg, args.name, args.out)
 
     return 2

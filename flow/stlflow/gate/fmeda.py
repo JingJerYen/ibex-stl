@@ -27,9 +27,11 @@ from __future__ import annotations
 import csv
 import datetime
 import hashlib
+import os
 import re
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 from .. import db, waive
@@ -105,6 +107,14 @@ def _write_csv(path: Path, parts: list[dict]) -> None:
 
 # --- where the numbers come from -----------------------------------------------
 
+def _fixed_time() -> datetime.datetime | None:
+    """The time to write into the workbook if it has to come out the same every
+    time, as in a release: https://reproducible-builds.org/specs/source-date-epoch
+    """
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
+    return datetime.datetime.fromtimestamp(int(epoch), datetime.UTC) if epoch else None
+
+
 def _git(path: Path) -> str:
     """The commit of a checkout, and whether it has changes."""
     def git(*args: str) -> str:
@@ -137,7 +147,7 @@ def _sources(cfg: Config, con, name: str, rows: list[dict]) -> list[tuple[str, o
     reasons = ", ".join(f"{n} {r}" for r, n in con.execute(
         "SELECT reason, COUNT(*) FROM waive GROUP BY 1 ORDER BY 1")) or "none"
     return [
-        ("Workbook written on", datetime.date.today().isoformat()),
+        ("Workbook written on", (_fixed_time() or datetime.datetime.now()).date().isoformat()),
         ("ibex-stl commit", _git(cfg.root)),
         ("Ibex commit", _git(cfg.ibex_root)),
         ("", "Both are the checkouts at the time the workbook was written. The campaign does "
@@ -818,6 +828,22 @@ def _sources_sheet(b: _Book, rows: list[tuple[str, object]]) -> None:
         ws.row_dimensions[row].height = 13.5 * max(-(-len(what) // 36), 3)
 
 
+def _fix_times(path: Path, when: datetime.datetime) -> None:
+    """Put `when` in the place of the time of writing, which openpyxl leaves in
+    the properties and for every file of the archive."""
+    with zipfile.ZipFile(path) as z:
+        members = [(name, z.read(name)) for name in z.namelist()]
+    stamp = f"{when:%Y-%m-%dT%H:%M:%SZ}".encode()
+    with zipfile.ZipFile(path, "w") as z:
+        for name, data in members:
+            if name == "docProps/core.xml":
+                data = re.sub(rb"(<dcterms:(?:created|modified)\b[^>]*>)[^<]*",
+                              rb"\g<1>" + stamp, data)
+            info = zipfile.ZipInfo(name, when.timetuple()[:6])
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
+
+
 def _write_book(path: Path, parts: list[dict], rows: list[dict],
                 sources: list[tuple[str, object]]) -> None:
     b = _Book()
@@ -839,9 +865,11 @@ def _write_book(path: Path, parts: list[dict], rows: list[dict],
     # No results are stored with the formulas: whoever opens the file calculates.
     b.wb.calculation.fullCalcOnLoad = True
     b.wb.save(path)
+    if when := _fixed_time():
+        _fix_times(path, when)
 
 
-def run(cfg: Config, name: str) -> int:
+def run(cfg: Config, name: str, out: Path | None = None) -> int:
     path = campaign_dir(cfg, name) / "results.db"
     if not path.exists():
         print(f"error: no campaign database at {path}", file=sys.stderr)
@@ -858,7 +886,7 @@ def run(cfg: Config, name: str) -> int:
         return 1
     rows = _measure(cfg, con)
     parts = _by_part(cfg, rows)
-    out = cfg.build / "fmeda"
+    out = out or cfg.build / "fmeda"
     out.mkdir(parents=True, exist_ok=True)
     table, book = out / f"{name}-fmeda.csv", out / f"{name}-fmeda.xlsx"
     _write_csv(table, parts)

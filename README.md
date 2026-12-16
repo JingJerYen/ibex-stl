@@ -39,8 +39,8 @@ behind it.
   [slang frontend](https://github.com/povik/yosys-slang), and for the
   analysis the SAT solver `yices-sat`. All come with the
   [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build).
-- For the FMEDA workbook (`make fmeda`) only: the Python package
-  [openpyxl](https://pypi.org/project/openpyxl/)
+- For the FMEDA workbook (`make fmeda`, and `make release`, which packs it)
+  only: the Python package [openpyxl](https://pypi.org/project/openpyxl/)
 
 Everything that is built goes to `../ibex-build`. Set `IBEX_ROOT` and `BUILD`
 to use other places; `VERILATOR`, `CROSS`, `PYTHON` and `YOSYS` name the tools.
@@ -154,11 +154,12 @@ make release VERSION=v0.1.0    # ../ibex-build/release/ibex-stl-v0.1.0.tar.gz
 ```
 
 The package has the library as source and as an archive, the coverage reports
-of both campaigns with one row per fault, the documentation, and
-`VERSIONS.txt`, which says what they were made with. It is refused if
-something is not committed, or if a campaign was run with another program than
-this commit builds. `CAMPAIGNS=<directory>` names the build directory with the
-campaigns, if it is another one.
+of both campaigns with one row per fault, the [FMEDA workbook](doc/fmeda.md)
+with its inputs empty, the documentation, and `VERSIONS.txt`, which says what
+they were made with. It is refused if something is not committed, or if a
+campaign was run with another program than this commit builds.
+`CAMPAIGNS=<directory>` names the build directory with the campaigns, if it is
+another one.
 
 ## Documentation
 

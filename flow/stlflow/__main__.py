@@ -59,6 +59,7 @@ def main(argv: list[str] | None = None) -> int:
 
     g = gsub.add_parser("fmeda", help="write the FMEDA workbook of one program")
     g.add_argument("--name", required=True)
+    g.add_argument("--out", type=Path, help="write it to this directory, not <build>/gate/fmeda")
 
     args = ap.parse_args(argv)
     cfg = config.load(args.config, args.build_dir, args.ibex_root)

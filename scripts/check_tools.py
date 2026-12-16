@@ -9,7 +9,8 @@ figures in doc/ were made with. Another one is no error, but the program or
 the netlist it makes may differ, and the figures with them.
 
 It exits with a failure if the flow at RTL level cannot run. What only
-`make waive` and the gate-level flow need is reported and left at that.
+`make waive`, the gate-level flow or `make fmeda` need is reported and left at
+that.
 """
 
 import argparse
@@ -85,6 +86,14 @@ def check_pyslang(args, tmp):
         raise Problem("cannot be imported (%s); pip install pyslang" % e)
     from importlib import metadata
     return metadata.version("pyslang"), str(Path(pyslang.__file__).parent)
+
+
+def check_openpyxl(args, tmp):
+    try:
+        import openpyxl
+    except ImportError as e:
+        raise Problem("cannot be imported (%s); pip install openpyxl" % e)
+    return openpyxl.__version__, str(Path(openpyxl.__file__).parent)
 
 
 def check_ibex(args, tmp):
@@ -176,15 +185,19 @@ def check_solver(args, tmp):
     return version(run(command[0], "--version", check=False)), command[0]
 
 
+# What cannot run without a tool.
+FLOW, GATE, BOOK = "flow", "gate", "book"
+
 CHECKS = [
-    ("Python", check_python, True),
-    ("pyslang", check_pyslang, True),
-    ("Ibex", check_ibex, True),
-    ("Verilator", check_verilator, True),
-    ("C++ compiler", check_cxx, True),
-    ("RISC-V GCC", check_gcc, True),
-    ("Yosys", check_yosys, False),
-    ("SAT solver", check_solver, False),
+    ("Python", check_python, FLOW),
+    ("pyslang", check_pyslang, FLOW),
+    ("Ibex", check_ibex, FLOW),
+    ("Verilator", check_verilator, FLOW),
+    ("C++ compiler", check_cxx, FLOW),
+    ("RISC-V GCC", check_gcc, FLOW),
+    ("Yosys", check_yosys, GATE),
+    ("SAT solver", check_solver, GATE),
+    ("openpyxl", check_openpyxl, BOOK),
 ]
 
 
@@ -196,13 +209,13 @@ def main():
     p.add_argument("--cross", default="riscv64-unknown-elf-")
     args = p.parse_args()
 
-    missing, other = {True: [], False: []}, []
+    missing, other = {FLOW: [], GATE: [], BOOK: []}, []
     with tempfile.TemporaryDirectory() as tmp:
-        for name, check, needed in CHECKS:
+        for name, check, needed_by in CHECKS:
             try:
                 have, where = check(args, Path(tmp))
             except Problem as e:
-                missing[needed].append(name)
+                missing[needed_by].append(name)
                 print("%-13s %-3s %s" % (name, "NO", e))
                 continue
             tested = TESTED.get(name)
@@ -214,19 +227,22 @@ def main():
     print("%-13s %-3s %-13s %s" % ("build in", "", "", args.build))
 
     print()
-    if missing[True]:
-        print("The flow cannot run: %s." % ", ".join(missing[True]))
-    elif missing[False]:
+    if missing[FLOW]:
+        print("The flow cannot run: %s." % ", ".join(missing[FLOW]))
+    elif missing[GATE]:
         print("The flow at RTL level can run. `make waive` and the gate-level flow (make gate-*)\n"
-              "cannot: %s." % ", ".join(missing[False]))
+              "cannot: %s." % ", ".join(missing[GATE]))
     else:
         print("Everything the flow needs is there.")
+    if missing[BOOK]:
+        print("`make fmeda` writes no workbook, only the CSV file, and `make release` cannot run: "
+              "openpyxl.")
     if other:
         print("Not the version the figures in doc/ were made with: %s. Yours may come out\n"
               "a little different." % ", ".join(other))
-    if missing[True] or missing[False]:
+    if missing[FLOW] or missing[GATE]:
         print("Paths can be set in local.mk, see local.mk.example.")
-    return 1 if missing[True] else 0
+    return 1 if missing[FLOW] else 0
 
 
 if __name__ == "__main__":

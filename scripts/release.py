@@ -15,6 +15,7 @@ The same commit and the same campaigns give the same package, byte for byte.
 import argparse
 import gzip
 import hashlib
+import importlib.util
 import io
 import re
 import shutil
@@ -22,6 +23,7 @@ import sqlite3
 import subprocess
 import sys
 import tarfile
+import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -41,6 +43,16 @@ def gz(path: Path) -> None:
     path.unlink()
 
 
+def contents(path: Path) -> list[bytes]:
+    """What is in a file, unpacked if it is a packed one."""
+    if path.suffix == ".gz":
+        return [gzip.decompress(path.read_bytes())]
+    if path.suffix == ".xlsx":
+        with zipfile.ZipFile(path) as z:
+            return [z.read(name) for name in z.namelist()]
+    return [path.read_bytes()]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("version", help="for example v0.1.0")
@@ -52,6 +64,9 @@ def main() -> int:
 
     if not re.fullmatch(r"v\d+\.\d+\.\d+(-[\w.]+)?", args.version):
         sys.exit(f"error: {args.version!r} is not a version like v0.1.0")
+    if not importlib.util.find_spec("openpyxl"):
+        sys.exit("error: the FMEDA workbook needs the Python package openpyxl "
+                 "(pip install openpyxl)")
     for what, root in (("the repository", REPO), ("Ibex", args.ibex_root)):
         if out("git", "status", "--porcelain", cwd=root):
             sys.exit(f"error: {what} has changes that are not committed")
@@ -77,22 +92,29 @@ def main() -> int:
         (top / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO / f, top / f)
 
-    flow = [sys.executable, "-m", "stlflow", "--build-dir", args.campaigns, "--ibex-root",
-            args.ibex_root]
+    when = int(out("git", "show", "-s", "--format=%ct", "HEAD"))
+
+    def flow(what: str, *cmd) -> str:
+        cmd = [sys.executable, "-m", "stlflow", "--build-dir", args.campaigns, "--ibex-root",
+               args.ibex_root, *cmd]
+        run = subprocess.run([str(c) for c in cmd], cwd=REPO, capture_output=True, text=True,
+                             env={"PYTHONPATH": str(REPO / "flow"), "PATH": "/usr/bin:/bin",
+                                  "SOURCE_DATE_EPOCH": str(when)})
+        if run.returncode:
+            sys.exit(f"error: the {what} failed:\n{run.stdout}{run.stderr}")
+        return run.stdout
+
     for level, gate, more in (("rtl", [], []),
                               ("gate", ["gate"],
                                ["--blocks-csv", reports / "gate-instances.csv"])):
         faults = reports / f"{level}-faults.csv"
-        cmd = [*flow, *gate, "report", "--name", "stl", "--csv", faults, *more]
-        run = subprocess.run([str(c) for c in cmd], cwd=REPO, capture_output=True, text=True,
-                             env={"PYTHONPATH": str(REPO / "flow"), "PATH": "/usr/bin:/bin"})
-        if run.returncode:
-            sys.exit(f"error: the {level} report failed:\n{run.stdout}{run.stderr}")
+        printed = flow(f"{level} report", *gate, "report", "--name", "stl", "--csv", faults, *more)
         # The last lines say where the CSV files went, on this machine.
-        text = "".join(line for line in run.stdout.splitlines(True)
+        text = "".join(line for line in printed.splitlines(True)
                        if str(args.campaigns) not in line and str(args.build) not in line)
         (reports / f"{level}-coverage.txt").write_text(text)
         gz(faults)
+    flow("FMEDA workbook", "gate", "fmeda", "--name", "stl", "--out", reports)
 
     log = (args.campaigns / "gate/netlist/yosys.log").read_text(errors="replace")
     yosys = re.search(r"Yosys (\d\S*)", log)
@@ -110,6 +132,9 @@ built from stl/ with a stl_config.h and a stl_expected.h of its own.
 
 The reports in reports/ are for this program on this version of the core, with
 permanent stuck-at faults. The gate netlist is one synthesis among many.
+reports/stl-fmeda.xlsx is a template to support a failure-mode analysis. It has
+the measured numbers; the failure rates and judgements are yours to fill in,
+see doc/fmeda.md.
 doc/assumptions.md has what the library and the figures take for granted.
 Neither the library nor the reports have been assessed or certified by anybody.
 """)
@@ -120,11 +145,8 @@ Neither the library nor the reports have been assessed or certified by anybody.
     # Nothing of this machine goes into the package.
     home = str(Path.home())
     for p in files:
-        data = gzip.decompress(p.read_bytes()) if p.suffix == ".gz" else p.read_bytes()
-        if home.encode() in data:
+        if any(home.encode() in data for data in contents(p)):
             sys.exit(f"error: {p.relative_to(top)} contains {home}")
-
-    when = int(out("git", "show", "-s", "--format=%ct", "HEAD"))
 
     def plain(info: tarfile.TarInfo) -> tarfile.TarInfo:
         info.uid = info.gid = 0

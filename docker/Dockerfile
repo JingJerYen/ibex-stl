@@ -45,7 +45,8 @@ FROM docker.io/library/ubuntu:24.04
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates g++ git make perl python3 python3-venv sqlite3 && \
     rm -rf /var/lib/apt/lists/*
-RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir pyslang==11.0.0
+RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir \
+        pyslang==11.0.0 openpyxl==3.1.5
 COPY --from=verilator /usr/local /usr/local
 COPY --from=packages /opt/oss-cad-suite /opt/oss-cad-suite
 COPY --from=packages /opt/riscv-gcc /opt/riscv-gcc
