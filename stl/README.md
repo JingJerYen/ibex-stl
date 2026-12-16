@@ -17,6 +17,9 @@ riscv64-unknown-elf-gcc -march=rv32imc_zicsr -mabi=ilp32 -mcmodel=medany \
     -Iinclude -Iconfig/small -c src/*.S
 ```
 
+In the repository, `make lib` does this and makes an archive of it, with the
+headers next to it.
+
 For another system, copy `config/small/`, change `stl_config.h` and generate
 `stl_expected.h` again. For another configuration of the core that is not
 enough: some of the tests are written for this one.

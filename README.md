@@ -55,7 +55,8 @@ make sw PROG=smoke    # a program, in ../ibex-build/sw/smoke
 The library on the fault-free core:
 
 ```sh
-make golden           # builds the library with sw/stl and runs it, in two layouts, then checks it with sw/stl_check
+make golden           # builds the library with sw/stl and runs it, in two layouts and as an archive, then checks it with sw/stl_check
+make lib              # the library as an archive with its headers, in ../ibex-build/lib
 ```
 
 A fault campaign:
@@ -87,7 +88,10 @@ make gate-report     # coverage by unit, and by instance of the RTL hierarchy
 
 ## Using the library
 
-Take the directory `stl/`; no source file in it includes one outside it.
+Take the directory `stl/`; no source file in it includes one outside it. Or
+take what `make lib` builds from it, `libstl.a` and its headers: that has the
+configuration built in, so another system needs an archive of its own.
+
 `stl/include/stl.h` is the interface. Every test is a function that takes no
 arguments and returns `STL_PASS` (0) or something else. The tests are
 independent of one another.

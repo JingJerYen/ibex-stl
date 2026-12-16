@@ -63,16 +63,19 @@ SW_SRCS := sw/common/crt0.S $(wildcard sw/$(PROG)/*.c sw/$(PROG)/*.S)
 # The self-test library, and the programs that are linked with it. STL_CONFIG
 # has what depends on the core's configuration and on the system.
 STL_CONFIG ?= stl/config/small
+STL_SRCS   := $(wildcard stl/src/*.S)
+STL_INCS   := -Istl/include -I$(STL_CONFIG)
 STL_USERS  := stl stl_check
 ifneq ($(filter $(PROG),$(STL_USERS)),)
-SW_SRCS  += $(wildcard stl/src/*.S)
-STL_INCS := -Istl/include -I$(STL_CONFIG)
+SW_SRCS  += $(STL_SRCS)
+SW_INCS  := $(STL_INCS)
 endif
 
-CFLAGS := -march=rv32imc_zicsr -mabi=ilp32 -mcmodel=medany -O2 -g \
+ARCH   := -march=rv32imc_zicsr -mabi=ilp32 -mcmodel=medany
+CFLAGS := $(ARCH) -O2 -g \
           -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns \
           -nostdlib -nostartfiles -static -Wall -Wextra \
-          -Isw/common $(STL_INCS) $(EXTRA_CFLAGS)
+          -Isw/common $(SW_INCS) $(EXTRA_CFLAGS)
 
 .PRECIOUS: %.bin
 .PHONY: sw
@@ -91,6 +94,23 @@ $(SW_ELF): $(SW_SRCS) $(LINK_LD) sw/common/stl_tb.h FORCE
 %.vmem: %.bin
 	$(PYTHON) scripts/bin2vmem.py $< $@
 
+# The library as an archive, with its headers: make lib. It has the signatures
+# and the addresses of STL_CONFIG built in. No -g: that would put the paths of
+# this machine into it.
+LIB_DIR  := $(BUILD)/lib
+LIB_OBJS := $(patsubst stl/src/%.S,$(BUILD)/lib_obj/%.o,$(STL_SRCS))
+
+$(BUILD)/lib_obj/%.o: stl/src/%.S FORCE
+	@mkdir -p $(@D)
+	$(CROSS)gcc $(ARCH) $(STL_INCS) -c -o $@ $<
+
+.PHONY: lib
+lib: $(LIB_OBJS)
+	@rm -rf $(LIB_DIR)
+	@mkdir -p $(LIB_DIR)/include
+	$(CROSS)ar rcsD $(LIB_DIR)/libstl.a $(LIB_OBJS)
+	cp stl/include/stl.h $(STL_CONFIG)/stl_config.h $(STL_CONFIG)/stl_expected.h $(LIB_DIR)/include
+
 # The self-test library compares each test's signature with the value a
 # fault-free core produces. Those values are in stl_expected.h in STL_CONFIG,
 # which is kept in the repository, so building the library needs no simulator.
@@ -98,7 +118,8 @@ $(SW_ELF): $(SW_SRCS) $(LINK_LD) sw/common/stl_tb.h FORCE
 #   make expected        write that file again, after a test was changed
 #   make check-expected  fail if it is not what `make expected` would write
 #   make golden          run the library on the fault-free core; it must pass,
-#                        and pass again with the bus answering at other times.
+#                        and pass again with the bus answering at other times,
+#                        linked in other places, and linked from `make lib`.
 #                        Then the same for sw/stl_check, which calls every test
 #                        and checks that it left the caller's registers and
 #                        memory alone; the testbench's write guard must have
@@ -135,6 +156,12 @@ golden:
 	$(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl_alternate/stl.vmem --quiet \
 	  | grep 'STL END' | tee $(BUILD)/sw/stl_alternate/golden.log
 	@grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl_alternate/golden.log
+	$(MAKE) lib
+	$(MAKE) sw PROG=stl SW_DIR=$(BUILD)/sw/stl_lib STL_SRCS=$(LIB_DIR)/libstl.a \
+	  STL_INCS=-I$(LIB_DIR)/include
+	$(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl_lib/stl.vmem --quiet \
+	  | grep 'STL END' | tee $(BUILD)/sw/stl_lib/golden.log
+	@grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl_lib/golden.log
 	$(MAKE) sw PROG=stl_check
 	@for wait in "" $(addprefix +bus_wait=,$(BUS_WAIT_SEEDS)); do \
 	  $(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl_check/stl_check.vmem $$wait --quiet \
@@ -191,4 +218,4 @@ gate-report:
 FORCE:
 
 clean:
-	rm -rf $(BUILD)/sim $(BUILD)/sw
+	rm -rf $(BUILD)/sim $(BUILD)/sw $(BUILD)/lib $(BUILD)/lib_obj

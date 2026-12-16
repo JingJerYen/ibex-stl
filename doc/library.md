@@ -18,6 +18,13 @@ in that directory belong together: the signatures are those of this
 configuration on the system `stl_config.h` describes, which is the testbench.
 `make STL_CONFIG=<directory>` builds with another pair.
 
+`make lib` builds the library as an archive, `lib/libstl.a` in the build
+directory, with the three headers in `lib/include/`. What `stl_config.h` and
+`stl_expected.h` say is built into it: the copies are there to tell what the
+archive was built for, and changing them changes nothing. Link it like any
+other archive, with a linker script that places the library's
+[two sections](#memory). `make golden` runs the library linked from it, too.
+
 `sw/stl/stl_main.c` is not part of the library. It runs every test on the
 testbench, and is an example of a caller.
 
