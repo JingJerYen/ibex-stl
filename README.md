@@ -19,12 +19,12 @@ behind it.
 | `sw/stl/` | the library: one function per test, in assembly |
 | `sw/stl_check/` | checks of the library: every test leaves the caller's registers and memory alone, and passes wherever it is linked |
 | `sw/common/`, `sw/smoke/` | start-up code and a small program for trying the testbench |
-| `rtl/stl_monitor.sv` | a result monitor for a system: a block outside the core that judges the tests' results |
 | `tb/` | the testbench: one Ibex core (`small` configuration), a RAM, a control block |
 | `flow/stlflow/` | the fault-injection flow, at RTL level |
 | `flow/stlflow/gate/` | the same at gate level |
 | `stl.toml` | its configuration |
 | `doc/` | the documentation |
+| `extra/` | not used by anything above: a result monitor for a system, a block outside the core that judges the tests' results, and its unit test |
 
 ## What you need
 

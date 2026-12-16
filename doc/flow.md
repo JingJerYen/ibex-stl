@@ -142,7 +142,7 @@ The list and the window are options of the simulator (`--monitor-tests`,
 `--monitor-min`, `--monitor-max`); without the first there is no monitor. A
 campaign sets them from the fault-free run, below.
 
-`rtl/stl_monitor.sv` is such a monitor as a block of a system, with registers
+`extra/stl_monitor.sv` is such a monitor as a block of a system, with registers
 of its own; see [monitor.md](monitor.md). The testbench does not use it.
 
 ### The outputs of the core

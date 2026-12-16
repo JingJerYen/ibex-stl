@@ -1,6 +1,6 @@
 # The result monitor
 
-`rtl/stl_monitor.sv` is a small block that judges the self-tests from outside
+`extra/stl_monitor.sv` is a small block that judges the self-tests from outside
 the core. The core runs the tests and reports each result to it; the monitor,
 not the core, decides whether the run passed.
 
@@ -172,10 +172,10 @@ as well. The integrator accounts for them in the system's FMEDA.
 ## Unit test
 
 ```sh
-make -C tb/monitor
+make -C extra
 ```
 
-`tb/monitor/stl_monitor_tb.sv` runs one case per rule, each from reset, and
+`extra/stl_monitor_tb.sv` runs one case per rule, each from reset, and
 ends with `PASS` or `FAIL`. It is built with `-Wall`. Output goes to
 `$BUILD/monitor_test`.
 

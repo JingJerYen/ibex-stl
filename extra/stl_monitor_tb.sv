@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// Self-checking unit test of rtl/stl_monitor.sv: one case per rule, each
+// Self-checking unit test of stl_monitor.sv: one case per rule, each
 // from a fresh reset. Prints one line per case and ends with PASS or FAIL.
 
 module stl_monitor_tb;

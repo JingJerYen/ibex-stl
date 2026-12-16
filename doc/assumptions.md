@@ -38,7 +38,7 @@ after a test has failed. Those figures assume:
 - Its window for the time between two reports is as tight as the one the
   campaign used, which the report prints.
 
-`rtl/stl_monitor.sv` is a block of this kind; see [monitor.md](monitor.md).
+`extra/stl_monitor.sv` is a block of this kind; see [monitor.md](monitor.md).
 
 ### A trap handler
 
