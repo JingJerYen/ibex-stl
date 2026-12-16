@@ -124,11 +124,6 @@ simply be multiplied; how far they overlap is for the integrator to know.
 - **No failure modes.** The campaign counts faults, it does not say what a
   fault does to the application. The column for it on Parts is empty.
 
-For scale: with the campaign in [gate.md](gate.md#what-it-gives-today), all
-questions answered in the library's favour and the placeholders left as they
-are, SPFM of the core for permanent faults is 94.5 %. That is a property of
-the template's defaults, not of a system.
-
 ## Sources
 
 The standard was not at hand when this was written. The definitions and
