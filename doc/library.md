@@ -10,11 +10,12 @@
 | `src/stl_asm.h` | what the tests share: the signature step, entry and return |
 | `src/stl_operands.inc` | the operand table of the data-path tests |
 | `src/stl_flow.S` | the flow counter |
-| `config/small/stl_config.h` | what two of the tests have to be told about the system |
-| `config/small/stl_expected.h` | the signature each test produces on a fault-free core |
+| `config/<name>/stl_config.h` | what some of the tests have to be told about the system and the core |
+| `config/<name>/stl_expected.h` | the signature each test produces on a fault-free core |
 
-`small` is the configuration of Ibex the tests are written for. The two files
-in that directory belong together: the signatures are those of this
+`<name>` is a configuration of Ibex, `small` unless `make` is given another
+`CONFIG` ([which there are](../README.md#other-configurations-of-the-core)).
+The two files in a directory belong together: the signatures are those of this
 configuration on the system `stl_config.h` describes, which is the testbench.
 `make STL_CONFIG=<directory>` builds with another pair.
 
@@ -81,7 +82,7 @@ it. So:
 simulator. It has to be written again whenever a test changes:
 
 ```sh
-make expected         # write stl/config/small/stl_expected.h again
+make expected         # write stl_expected.h of the configuration again
 make check-expected   # fail if it is not what `make expected` would write
 ```
 
@@ -90,7 +91,8 @@ Both need the fault-free simulator (`make sim`). They build the library with
 signature as it is, without the XOR, and `stl_main` runs every test and reports
 what each returned instead of stopping at the first non-zero value. The
 testbench logs the values and `scripts/gen_expected.py` writes them down under
-the names given by the `STL_ID_<NAME>` numbers in `stl.h`.
+the names given by the `STL_ID_<NAME>` numbers in `stl.h`. Every configuration
+has a file of its own, so this is done once for each, with `CONFIG=<name>`.
 
 A test that was changed without this step does not pass `make golden`, nor the
 fault-free run that every campaign starts with.
@@ -190,8 +192,8 @@ this; see [below](#the-check-of-the-library).
 ## What the system has to tell the library
 
 Seven of the tests need nothing from outside the core. Two need something from
-the system, and `stl_config.h` is where it is named. The file in
-`stl/config/small/` describes the testbench.
+the system, and `stl_config.h` is where it is named. The files in
+`stl/config/` describe the testbench.
 
 | | used by | for |
 | --- | --- | --- |
@@ -203,6 +205,18 @@ Without the bus-error addresses that part of `stl_trap` is left out; without
 the interrupt register `stl_irq` is not built. A change here changes the
 signatures: run `make expected` again.
 
+The same file says what the core has beyond RV32IMC: `STL_CFG_ZCB`,
+`STL_CFG_ZCMP`, `STL_CFG_PMP`, `STL_CFG_BITMANIP`. Two tests depend on it.
+`stl_decode` and `stl_trap` expect a trap where the core has no instruction or
+no register, and leave out those that this core has. With a PMP, user mode may
+do nothing until an entry allows it, so `stl_trap` opens entry 0 for its
+user-mode part. Nothing tests the extensions themselves yet.
+
+The other tests are the same code in every configuration. The signature of
+`stl_csr` differs nevertheless: it measures how many cycles a multiplication
+takes, it reads `minstret` while it counts, which comes out one higher with a
+write-back stage, and `misa` says whether the core has bit manipulation.
+
 ## Memory
 
 Besides the usual `.text` and `.rodata`, the library has two sections of its
@@ -210,7 +224,7 @@ own, and the linker script of the system has to place them.
 
 | section | holds | size | where |
 | --- | --- | --- | --- |
-| `.stl_data` | every word the tests write: the registers they put aside, the words `stl_loadstore` works on, the flow counter | 200 bytes | anywhere in RAM; needs no initial value |
+| `.stl_data` | every word the tests write: the registers they put aside, the words `stl_loadstore` works on, the flow counter | 200 bytes, 208 with a PMP | anywhere in RAM; needs no initial value |
 | `.stl_far` | a little code of `stl_branch`, four constants of `stl_loadstore`; read, never written | 184 bytes | with the code, as far from the rest of the library as the memory allows |
 
 The tests do not use the stack, and write nowhere else.
@@ -358,7 +372,7 @@ The signature gets a number for every place the program passes.
 **`stl_decode`** is about what the decoder refuses. A test of the valid
 instructions shows that each of them is recognised; it does not show that
 nothing else is. This test executes some six hundred encodings that are not
-instructions of this configuration, each one bit or one field away from one
+instructions of the configuration, each one bit or one field away from one
 that is: the major opcodes RV32IMC does not use, function codes that an
 opcode does not have, the privileged instructions with a wrong bit, the
 addresses next to every control and status register, and the 16-bit
@@ -369,6 +383,8 @@ every encoding trapped and none was skipped. `fence` and `fence.i`, which
 are valid and do nothing here, follow, and a row of trapping instructions
 over which `minstret` must not count. The test takes over the trap vector
 like `stl_trap` does.
+
+In the configuration `small`:
 
 | test | code, bytes | cycles on the testbench |
 | --- | --- | --- |
@@ -403,8 +419,9 @@ the opposite order, and around each call it
   write guard in [flow.md](flow.md#the-control-block)), which covers the
   stack;
 - compares afterwards: those registers, `sp`, the control and status
-  registers with `cpuctrlsts` and `mip`, the flow counter, and the result,
-  which has to be a pass whatever state the caller was in.
+  registers with `cpuctrlsts` and `mip` (and entry 0 of a PMP), the flow
+  counter, and the result, which has to be a pass whatever state the caller
+  was in.
 
 The counters are compared exactly in the round that has them stopped. In the
 other they run, and must have gone forward by no more than a test can take.

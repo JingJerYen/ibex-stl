@@ -39,6 +39,17 @@ name = "regfile"
 prefix = ["u_core.u_top.gen_regfile_ff.register_file_i."]
 
 [[faults.unit]]
+name = "writeback"
+prefix = ["u_core.u_top.u_ibex_core.wb_stage_i."]
+
+[[faults.unit]]
+name = "pmp"
+prefix = [
+    "u_core.u_top.u_ibex_core.g_pmp.",
+    "u_core.u_top.u_ibex_core.cs_registers_i.g_pmp_registers.",
+]
+
+[[faults.unit]]
 name = "csr"
 prefix = ["u_core.u_top.u_ibex_core.cs_registers_i."]
 
@@ -139,6 +150,14 @@ prefix = ["u_core.u_top.u_ibex_core.load_store_unit_i."]
 name = "write-back"
 function = "selects what is written to the register file"
 prefix = ["u_core.u_top.u_ibex_core.wb_stage_i."]
+
+[[gate.part]]
+name = "PMP"
+function = "physical memory protection: its registers, the check of every access"
+prefix = [
+    "u_core.u_top.u_ibex_core.g_pmp.",
+    "u_core.u_top.u_ibex_core.cs_registers_i.g_pmp_registers.",
+]
 
 [[gate.part]]
 name = "counters"

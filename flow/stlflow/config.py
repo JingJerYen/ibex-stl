@@ -8,8 +8,11 @@ from __future__ import annotations
 import os
 import shlex
 import shutil
+import subprocess
+import sys
 import tomllib
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 
@@ -38,13 +41,14 @@ class Rewrite:
 @dataclass(frozen=True)
 class Config:
     root: Path                 # directory of the configuration file
-    build: Path                # where everything generated goes
+    core_config: str           # the core's configuration, by its name in Ibex
+    build: Path                # where everything generated for it goes
     ibex_root: Path
     flist: Path
     testbench: tuple[Path, ...]
     top: str
     scope: str
-    defines: tuple[str, ...]
+    extra_defines: tuple[str, ...]
     exclude: tuple[str, ...]
     chunk_signals: int
     units: tuple[Unit, ...]
@@ -59,6 +63,11 @@ class Config:
     gate_chunk_sites: int = 512  # fault sites per simulator of the gate-level flow
     gate_parts: tuple[Part, ...] = ()
     extra: dict = field(default_factory=dict)
+
+    @cached_property
+    def defines(self) -> tuple[str, ...]:
+        """The macros the RTL is read with, the core's configuration among them."""
+        return self.extra_defines + _core_defines(self.ibex_root, self.core_config)
 
     @property
     def faults_dir(self) -> Path:
@@ -75,7 +84,19 @@ class Config:
         return "other"
 
 
-def load(path: Path, build: Path | None = None, ibex_root: Path | None = None) -> Config:
+def _core_defines(ibex_root: Path, name: str) -> tuple[str, ...]:
+    """Every field of the configuration, as a macro for tb/stl_core.sv."""
+    configs = ibex_root / "ibex_configs.yaml"
+    run = subprocess.run([sys.executable, str(ibex_root / "util/ibex_config.py"),
+                          "--config_filename", str(configs), name, "fusesoc_opts"],
+                         capture_output=True, text=True)
+    if run.returncode or not run.stdout.strip():
+        raise RuntimeError(f"cannot read the configuration '{name}' from {configs}:\n{run.stderr}")
+    return tuple("IBEX_CFG_" + field.removeprefix("--") for field in shlex.split(run.stdout))
+
+
+def load(path: Path, build: Path | None = None, ibex_root: Path | None = None,
+         core_config: str = "small") -> Config:
     path = path.resolve()
     root = path.parent
     with open(path, "rb") as f:
@@ -85,17 +106,20 @@ def load(path: Path, build: Path | None = None, ibex_root: Path | None = None) -
     campaign = raw.get("campaign", {})
     analysis = raw.get("analysis", {})
     gate = raw.get("gate", {})
+    # `small` has the build directory itself, any other a directory in it. The
+    # Makefile has the same rule.
     build = build or Path(os.environ.get("BUILD", root.parent / "ibex-build"))
     ibex_root = ibex_root or Path(os.environ.get("IBEX_ROOT", root.parent / "ibex"))
     return Config(
         root=root,
-        build=Path(build).resolve(),
+        core_config=core_config,
+        build=Path(build).resolve() / ("" if core_config == "small" else core_config),
         ibex_root=Path(ibex_root).resolve(),
         flist=root / design["flist"],
         testbench=tuple(root / t for t in design["testbench"]),
         top=design["top"],
         scope=design["scope"],
-        defines=tuple(design.get("defines", [])),
+        extra_defines=tuple(design.get("defines", [])),
         exclude=tuple(faults.get("exclude", [])),
         chunk_signals=int(faults.get("chunk_signals", 50)),
         units=tuple(Unit(u["name"], tuple(u["prefix"])) for u in faults.get("unit", [])),

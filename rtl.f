@@ -1,5 +1,5 @@
-// Ibex sources for the "small" configuration, plus the lowRISC primitives
-// ibex_top needs. Paths are relative to IBEX_ROOT, which the Makefile exports.
+// The Ibex sources, plus the lowRISC primitives ibex_top needs. Paths are
+// relative to IBEX_ROOT, which the Makefile exports.
 //
 // Packages are listed in dependency order; modules are found by name through
 // the -y directories.

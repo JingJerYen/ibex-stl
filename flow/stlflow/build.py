@@ -22,8 +22,8 @@ def sim_binary(cfg: Config, name: str) -> Path:
 
 def _build_one(cfg: Config, name: str, variables: dict[str, str],
                threads: int) -> tuple[str, bool]:
-    cmd = ["make", "-C", str(cfg.root), "sim", f"SIM={name}", f"BUILD={cfg.build}",
-           f"IBEX_ROOT={cfg.ibex_root}", f"VJOBS={threads}"]
+    cmd = ["make", "-C", str(cfg.root), "sim", f"SIM={name}", f"SIM_DIR={cfg.sim_dir / name}",
+           f"CONFIG={cfg.core_config}", f"IBEX_ROOT={cfg.ibex_root}", f"VJOBS={threads}"]
     cmd += [f"{k}={v}" for k, v in variables.items() if v]
     log = cfg.sim_dir / f"{name}.build.log"
     log.parent.mkdir(parents=True, exist_ok=True)

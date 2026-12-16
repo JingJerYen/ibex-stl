@@ -88,6 +88,14 @@ def check_pyslang(args, tmp):
     return metadata.version("pyslang"), str(Path(pyslang.__file__).parent)
 
 
+def check_pyyaml(args, tmp):
+    try:
+        import yaml
+    except ImportError as e:
+        raise Problem("cannot be imported (%s); pip install PyYAML" % e)
+    return yaml.__version__, str(Path(yaml.__file__).parent)
+
+
 def check_openpyxl(args, tmp):
     try:
         import openpyxl
@@ -191,6 +199,7 @@ FLOW, GATE, BOOK = "flow", "gate", "book"
 CHECKS = [
     ("Python", check_python, FLOW),
     ("pyslang", check_pyslang, FLOW),
+    ("PyYAML", check_pyyaml, FLOW),
     ("Ibex", check_ibex, FLOW),
     ("Verilator", check_verilator, FLOW),
     ("C++ compiler", check_cxx, FLOW),

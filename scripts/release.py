@@ -58,9 +58,14 @@ def main() -> int:
     ap.add_argument("version", help="for example v0.1.0")
     ap.add_argument("--build", type=Path, required=True, help="where the library was built")
     ap.add_argument("--campaigns", type=Path, required=True, help="build directory of the campaigns")
+    ap.add_argument("--core-config", default="small", help="configuration of the core")
     ap.add_argument("--ibex-root", type=Path, required=True)
     ap.add_argument("--cross", required=True)
     args = ap.parse_args()
+
+    # `small` has the build directory itself, any other a directory in it.
+    within = "" if args.core_config == "small" else args.core_config
+    build, campaigns = args.build / within, args.campaigns / within
 
     if not re.fullmatch(r"v\d+\.\d+\.\d+(-[\w.]+)?", args.version):
         sys.exit(f"error: {args.version!r} is not a version like v0.1.0")
@@ -70,9 +75,9 @@ def main() -> int:
     for what, root in (("the repository", REPO), ("Ibex", args.ibex_root)):
         if out("git", "status", "--porcelain", cwd=root):
             sys.exit(f"error: {what} has changes that are not committed")
-    program = sha256(args.build / "sw/stl/stl.vmem")
+    program = sha256(build / "sw/stl/stl.vmem")
     for level in ("", "gate"):
-        path = args.campaigns / level / "campaign/stl/results.db"
+        path = campaigns / level / "campaign/stl/results.db"
         if not path.exists():
             sys.exit(f"error: no campaign in {path}")
         con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
@@ -80,13 +85,13 @@ def main() -> int:
             sys.exit(f"error: the campaign in {path} was run with another program than "
                      f"this commit builds")
 
-    name = f"ibex-stl-{args.version}"
-    top = args.build / "release" / name
+    name = "-".join(["ibex-stl", args.version] + ([within] if within else []))
+    top = build / "release" / name
     shutil.rmtree(top, ignore_errors=True)
     reports = top / "reports"
     reports.mkdir(parents=True)
 
-    shutil.copytree(args.build / "lib", top / "lib")
+    shutil.copytree(build / "lib", top / "lib")
     tracked = out("git", "ls-files", "stl", "doc", "LICENSE").splitlines()
     for f in tracked:
         (top / f).parent.mkdir(parents=True, exist_ok=True)
@@ -96,7 +101,7 @@ def main() -> int:
 
     def flow(what: str, *cmd) -> str:
         cmd = [sys.executable, "-m", "stlflow", "--build-dir", args.campaigns, "--ibex-root",
-               args.ibex_root, *cmd]
+               args.ibex_root, "--core-config", args.core_config, *cmd]
         run = subprocess.run([str(c) for c in cmd], cwd=REPO, capture_output=True, text=True,
                              env={"PYTHONPATH": str(REPO / "flow"), "PATH": "/usr/bin:/bin",
                                   "SOURCE_DATE_EPOCH": str(when)})
@@ -116,11 +121,11 @@ def main() -> int:
         gz(faults)
     flow("FMEDA workbook", "gate", "fmeda", "--name", "stl", "--out", reports)
 
-    log = (args.campaigns / "gate/netlist/yosys.log").read_text(errors="replace")
+    log = (campaigns / "gate/netlist/yosys.log").read_text(errors="replace")
     yosys = re.search(r"Yosys (\d\S*)", log)
     (top / "VERSIONS.txt").write_text(f"""\
 ibex-stl       {args.version}, commit {out("git", "rev-parse", "HEAD")}
-Ibex           commit {out("git", "rev-parse", "HEAD", cwd=args.ibex_root)}, configuration small
+Ibex           commit {out("git", "rev-parse", "HEAD", cwd=args.ibex_root)}, configuration {args.core_config}
 compiler       {out(args.cross + "gcc", "--version").splitlines()[0]}
 Verilator      {out("verilator", "--version").removeprefix("Verilator ")}
 Yosys          {yosys.group(1) if yosys else "unknown"} (gate netlist)

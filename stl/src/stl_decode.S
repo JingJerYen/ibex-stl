@@ -29,9 +29,9 @@
 // which is the encoding, and the distance to the trap before: 4, unless a
 // probe in between was executed instead of refused.
 //
-// What goes into the signature depends on the configuration of the core: a
-// core with another set of extensions or registers has other neighbours. The
-// lists below are for the configuration in tb/stl_core.sv.
+// What is refused depends on the configuration of the core. The lists below
+// are for RV32IMC without a PMP; what a core has beyond that (stl_config.h) is
+// taken out of them, and is not tested here.
 //
 // For this the test takes over the trap vector. It changes, and puts back
 // before it returns: mtvec, mstatus, mie, mepc, mcause, mtval, the Ibex
@@ -42,8 +42,44 @@
 // Only caller-saved registers are used, so nothing needs saving.
 
 #include "stl_asm.h"
+#include "stl_config.h"
 
   .option norvc
+
+// The rest of a list: values that are there unless the core has the feature.
+#define STL_LIST(...) __VA_ARGS__
+#ifdef STL_CFG_ZCB
+#define UNLESS_ZCB(...)
+#else
+#define UNLESS_ZCB STL_LIST
+#endif
+#ifdef STL_CFG_ZCMP
+#define UNLESS_ZCMP(...)
+#else
+#define UNLESS_ZCMP STL_LIST
+#endif
+#ifdef STL_CFG_PMP
+#define UNLESS_PMP(...)
+#else
+#define UNLESS_PMP STL_LIST
+#endif
+// Function codes of operations with function code 5 in bits 14 to 12 that bit
+// manipulation has: minu, bext and ror, and with a constant bexti and rori.
+#ifdef STL_CFG_BITMANIP
+#define UNLESS_BITMANIP(...)
+#define IS_BITMANIP_5(f7) ((f7) == 0x05 || (f7) == 0x24 || (f7) == 0x30)
+#define IS_BITMANIP_5I(f7) ((f7) == 0x24 || (f7) == 0x30)
+#else
+#define UNLESS_BITMANIP STL_LIST
+#define IS_BITMANIP_5(f7) 0
+#define IS_BITMANIP_5I(f7) 0
+#endif
+// c.sext.b, c.zext.h and c.sext.h are there with Zcb and Zbb only.
+#if defined(STL_CFG_ZCB) && defined(STL_CFG_BITMANIP)
+#define UNLESS_ZCB_ZBB(...)
+#else
+#define UNLESS_ZCB_ZBB STL_LIST
+#endif
 
 #define CSR_CPUCTRLSTS 0x7c0
 
@@ -175,13 +211,15 @@ stl_decode:
   PROBES_BEGIN
   // Register-register operations have the function codes 0x00, 0x20 (sub
   // and sra only) and 0x01 (multiply and divide) in bits 31 to 25.
-  .irp f3, 1, 2, 3, 4, 6, 7
+  .irp f3, 1, 2, 3 UNLESS_BITMANIP(, 4, 6, 7)
   P32 ENC_R(0x20, 11, 12, \f3, 13, 0x33)
   .endr
   .irp f7, 0x02, 0x04, 0x08, 0x10, 0x40, 0x03, 0x05, 0x09, 0x11, 0x41, \
            0x21, 0x22, 0x24, 0x28, 0x30, 0x60
   P32 ENC_R(\f7, 21, 10, 0, 14, 0x33)
+  .if IS_BITMANIP_5(\f7) == 0
   P32 ENC_R(\f7, 10, 21, 5, 17, 0x33)
+  .endif
   .endr
   .irp f3, 0, 1, 2, 3, 4, 5, 6, 7
   P32 ENC_R(0x7f, 31, 31, \f3, 31, 0x33)
@@ -191,7 +229,9 @@ stl_decode:
   P32 ENC_R(\f7, 5, 11, 1, 12, 0x13)
   .endr
   .irp f7, 0x01, 0x02, 0x04, 0x08, 0x10, 0x40, 0x21, 0x22, 0x24, 0x28, 0x30, 0x60, 0x7f
+  .if IS_BITMANIP_5I(\f7) == 0
   P32 ENC_R(\f7, 26, 13, 5, 14, 0x13)
+  .endif
   .endr
   // Loads: no 64-bit ones. Stores: three widths. Branches: six conditions.
   // jalr: one form. fence and fence.i are all there is in their opcode.
@@ -256,7 +296,8 @@ stl_decode:
     0x315, 0x316, 0x318, 0x31b, 0x31e, 0x31f, 0x321, 0x322, 0x345, 0x346, 0x347, 0x348, \
     0x349, 0x34a, 0x34b, 0x34c, 0x350, 0x351, 0x352, 0x353, 0x354, 0x35a, 0x360, 0x361, \
     0x362, 0x363, 0x364, 0x36a, 0x375, 0x37f, 0x380, 0x381, 0x382, 0x384, 0x385, 0x386, \
-    0x38a, 0x390, 0x395, 0x39a, 0x39f, 0x3a0, 0x3a3, 0x3aa, 0x3b5, 0x3bf, 0x3c0, 0x3c1, \
+    0x38a, 0x390, 0x395, 0x39a, 0x39f UNLESS_PMP(, 0x3a0, 0x3a3), 0x3aa \
+    UNLESS_PMP(, 0x3b5, 0x3bf), 0x3c0, 0x3c1, \
     0x3c2, 0x3c3, 0x3c4, 0x400, 0x402, 0x40a, 0x415, 0x41f, 0x480, 0x482, 0x48a, 0x495, \
     0x49f, 0x5c0, 0x5c1, 0x6c0, 0x6c1, 0x700, 0x701, 0x704, 0x705, 0x706, 0x70a, 0x710, \
     0x711, 0x712, 0x713, 0x714, 0x715, 0x71a, 0x720, 0x723, 0x72a, 0x735, 0x73f, 0x740, \
@@ -285,23 +326,25 @@ stl_decode:
   // Bits 1 and 0 are 00: 16 bits of zeros and c.addi4spn with no constant;
   // then the loads and stores of floating point and of the Zcb extension.
   .irp half, 0x0000, 0x001c, \
-             0x2000, 0x3ffc, 0x6000, 0x7ffc, 0xa000, 0xbffc, 0xe000, 0xfffc, \
-             0x8000, 0x8400, 0x8440, 0x8800, 0x8c00, 0x8c40, 0x9ffc
+             0x2000, 0x3ffc, 0x6000, 0x7ffc, 0xa000, 0xbffc, 0xe000, 0xfffc \
+             UNLESS_ZCB(, 0x8000, 0x8400, 0x8440, 0x8800, 0x8c00), 0x8c40, 0x9ffc
   P16 \half
   .endr
   // 01: c.lui and c.addi16sp with no constant, shifts by 32 and more, the
   // 64-bit operations and those of Zcb.
   .irp half, 0x6081, 0x6f81, 0x6101, \
              0x9001, 0x907d, 0x9401, 0x947d, \
-             0x9c01, 0x9c21, 0x9c41, 0x9c61, 0x9f9d, 0x9fbd, 0x9fdd, 0x9ffd, \
-             0x9c65, 0x9c69, 0x9c6d, 0x9c71, 0x9c75
+             0x9c01, 0x9c21 UNLESS_ZCB(, 0x9c41, 0x9c61), 0x9f9d, 0x9fbd \
+             UNLESS_ZCB(, 0x9fdd), 0x9ffd \
+             UNLESS_ZCB_ZBB(, 0x9c65, 0x9c69, 0x9c6d), 0x9c71 UNLESS_ZCB(, 0x9c75)
   P16 \half
   .endr
   // 10: c.slli by 32 and more, c.lwsp to x0, c.jr to x0, floating point,
   // and the push and pop instructions of Zcmp.
   .irp half, 0x1002, 0x1ffe, 0x4002, 0x507e, 0x8002, \
              0x2002, 0x3ffe, 0x6002, 0x7ffe, 0xe002, 0xfffe, \
-             0xa002, 0xbffe, 0xb802, 0xb8f2, 0xba42, 0xbc42, 0xbe42, 0xac22, 0xac62
+             0xa002, 0xbffe, 0xb802 \
+             UNLESS_ZCMP(, 0xb8f2, 0xba42, 0xbc42, 0xbe42, 0xac22, 0xac62)
   P16 \half
   .endr
   PROBES_END
@@ -345,7 +388,11 @@ stl_decode:
   P32 0x00000000                   // not an instruction
   P16 0x0000                       // nor that, in 16 bits
   P16 0x9002                       // c.ebreak
+#ifdef STL_CFG_PMP
+  P32 ENC_I(0x5c0, 0, 2, 15, 0x73) // a register that does not exist
+#else
   P32 ENC_I(0x3a0, 0, 2, 15, 0x73) // a register that does not exist
+#endif
   P32 ENC_I(0xf11, 0, 1, 0, 0x73)  // a write to a read-only register
   PROBES_END
   csrsi mcountinhibit, 4

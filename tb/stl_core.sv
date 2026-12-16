@@ -8,8 +8,10 @@
 // the simulator, as part of the testbench, and by the fault analysis, which
 // takes it as the whole world the core lives in.
 //
-//   - The configuration is "small": RV32IMC, no PMP, no instruction cache, no
-//     security features.
+//   - The configuration is one of those in Ibex's ibex_configs.yaml. The
+//     Makefile and the flow pass each of its fields as a macro IBEX_CFG_*.
+//     There is no instruction cache and there are no security features: what
+//     those need is tied off below.
 //   - The inputs tied to a constant here are static in the system the core is
 //     used in. The analysis takes them as constants: a fault that only shows
 //     when one of them changes is counted as having no effect.
@@ -61,25 +63,30 @@ module stl_core #(
 );
 
   ibex_top #(
-    .BaseIsa         (ibex_pkg::BaseIsaRV32I),
-    .PMPEnable       (1'b0),
-    .MHPMCounterNum  (0),
-    .RV32E           (1'b0),
-    .RV32M           (ibex_pkg::RV32MFast),
-    .RV32B           (ibex_pkg::RV32BNone),
-    .RV32ZC          (ibex_pkg::RV32Zca),
-    .RegFile         (ibex_pkg::RegFileFF),
-    .BranchTargetALU (1'b0),
-    .WritebackStage  (1'b0),
-    .ICache          (1'b0),
-    .ICacheECC       (1'b0),
-    .BranchPredictor (1'b0),
-    .DbgTriggerEn    (1'b0),
-    .SecureIbex      (1'b0),
-    .DmBaseAddr      (32'h0010_0000),
-    .DmAddrMask      (32'h0000_0003),
-    .DmHaltAddr      (32'h0010_0000),
-    .DmExceptionAddr (32'h0010_0000)
+    .BaseIsa          (`IBEX_CFG_BaseIsa),
+    .PMPEnable        (`IBEX_CFG_PMPEnable),
+    .PMPGranularity   (`IBEX_CFG_PMPGranularity),
+    .PMPNumRegions    (`IBEX_CFG_PMPNumRegions),
+    .MHPMCounterNum   (`IBEX_CFG_MHPMCounterNum),
+    .MHPMCounterWidth (`IBEX_CFG_MHPMCounterWidth),
+    .RV32E            (`IBEX_CFG_RV32E),
+    .RV32M            (`IBEX_CFG_RV32M),
+    .RV32B            (`IBEX_CFG_RV32B),
+    .RV32ZC           (`IBEX_CFG_RV32ZC),
+    .RegFile          (`IBEX_CFG_RegFile),
+    .BranchTargetALU  (`IBEX_CFG_BranchTargetALU),
+    .WritebackStage   (`IBEX_CFG_WritebackStage),
+    .ICache           (`IBEX_CFG_ICache),
+    .ICacheECC        (`IBEX_CFG_ICacheECC),
+    .ICacheScramble   (`IBEX_CFG_ICacheScramble),
+    .BranchPredictor  (`IBEX_CFG_BranchPredictor),
+    .DbgTriggerEn     (`IBEX_CFG_DbgTriggerEn),
+    .DbgHwBreakNum    (`IBEX_CFG_DbgHwBreakNum),
+    .SecureIbex       (`IBEX_CFG_SecureIbex),
+    .DmBaseAddr       (32'h0010_0000),
+    .DmAddrMask       (32'h0000_0003),
+    .DmHaltAddr       (32'h0010_0000),
+    .DmExceptionAddr  (32'h0010_0000)
   ) u_top (
     .clk_i,
     .rst_ni,

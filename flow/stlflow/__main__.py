@@ -17,6 +17,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-c", "--config", type=Path, default=Path("stl.toml"))
     ap.add_argument("--build-dir", type=Path, help="default: $BUILD or ../ibex-build")
     ap.add_argument("--ibex-root", type=Path, help="default: $IBEX_ROOT or ../ibex")
+    ap.add_argument("--core-config", default="small", metavar="NAME",
+                    help="configuration of the core in Ibex's ibex_configs.yaml (default: small)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("faults", help="list the fault sites and cut them into chunks")
@@ -62,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--out", type=Path, help="write it to this directory, not <build>/gate/fmeda")
 
     args = ap.parse_args(argv)
-    cfg = config.load(args.config, args.build_dir, args.ibex_root)
+    cfg = config.load(args.config, args.build_dir, args.ibex_root, args.core_config)
 
     if args.cmd == "gate":
         from . import gate

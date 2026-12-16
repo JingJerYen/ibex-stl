@@ -2,7 +2,8 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// What the library has to be told about the system it runs in.
+// What the library has to be told about the system it runs in, and about the
+// core.
 //
 // Most tests need nothing from outside the core. The two below do: a bus
 // error and an interrupt come from the system. The values here are those of
@@ -35,5 +36,15 @@
 #define STL_CFG_IRQ_LATER_REG 0x00020024
 #define STL_CFG_IRQ_MASK 0x7fff0888
 #define STL_CFG_IRQ_NMI
+
+// What the core has beyond RV32IMC, one line for each of these:
+//
+//   STL_CFG_ZCB       the extension Zcb
+//   STL_CFG_ZCMP      the extension Zcmp
+//   STL_CFG_PMP       physical memory protection, with 16 entries
+//   STL_CFG_BITMANIP  bit manipulation, RV32BBalanced or more
+//
+// The tests that expect a trap where the core has nothing depend on it.
+// This one has none of them.
 
 #endif  // STL_CONFIG_H_

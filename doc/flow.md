@@ -21,10 +21,15 @@ of its own; see [gate.md](gate.md).
 
 ## The testbench
 
-`tb/stl_core.sv` is the core alone: one `ibex_top` in the `small`
-configuration, with the inputs that are taken to be static tied off. Both the
-simulators and the analysis read this file, so what it fixes is the same for
-both.
+`tb/stl_core.sv` is the core alone: one `ibex_top`, with the inputs that are
+taken to be static tied off. Both the simulators and the analysis read this
+file, so what it fixes is the same for both.
+
+Its parameters are those of a configuration in Ibex's `ibex_configs.yaml`:
+`make CONFIG=<name>`, by default `small`. The Makefile and the flow read the
+configuration with Ibex's own script, `util/ibex_config.py`, and pass every
+field of it as a macro `IBEX_CFG_<field>`. What is built for a configuration
+other than `small` is in a directory of its name in the build directory.
 
 `tb/stl_tb.sv` puts a memory and a control block around it:
 
@@ -303,7 +308,9 @@ What it does not find:
   walk along the wires does not see. These faults stay in the list as faults
   no program detects.
 - **It takes longer.** `make waive` runs for about a minute and a half where
-  it took seconds, most of it the questions about the gates.
+  it took seconds, most of it the questions about the gates. With the
+  single-cycle multiplier of the `maxperf` configurations it is six to eight
+  minutes.
 
 Nothing is taken out by hand: what is waived is what the tools show again in
 every run.

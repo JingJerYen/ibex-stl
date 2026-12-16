@@ -8,11 +8,11 @@ the signals of the RTL, and the pins of a gate netlist of the core.
 
 The library has nine tests: register file, ALU, multiplier and divider,
 control and status registers, exceptions, interrupts, loads and stores, jumps
-and branches, instruction decoder. They are written for one configuration of
-the core, Ibex `small` (RV32IMC, no PMP, no instruction cache). Others are not
-supported yet.
+and branches, instruction decoder. They were written for the Ibex
+configuration `small` (RV32IMC, no PMP, no instruction cache), and run on
+[four others](#other-configurations-of-the-core) as well.
 
-Stuck-at faults the library detects:
+Stuck-at faults the library detects in `small`:
 
 | fault list | faults | detected | without the faults shown to have no effect |
 | --- | --- | --- | --- |
@@ -37,7 +37,7 @@ were run with it.
 | `sw/stl/` | the program that runs the library on the testbench |
 | `sw/stl_check/` | checks of the library: every test leaves the caller's registers and memory alone, and passes wherever it is linked |
 | `sw/common/`, `sw/smoke/` | start-up code and a small program for trying the testbench |
-| `tb/` | the testbench: one Ibex core (`small` configuration), a RAM, a control block |
+| `tb/` | the testbench: one Ibex core, a RAM, a control block |
 | `flow/stlflow/` | the fault-injection flow, at RTL level |
 | `flow/stlflow/gate/` | the same at gate level |
 | `stl.toml`, `rtl.f` | its configuration, and the Ibex sources it reads |
@@ -73,7 +73,8 @@ What the system has to provide:
   faulty core may hang or trap instead of returning a result.
 - **A bus error and interrupts**, for two of the tests: `stl_trap` needs an
   address that answers with a bus error, `stl_irq` a way to raise interrupts.
-  `stl_config.h` in `stl/config/small/` names both, for the testbench here.
+  `stl_config.h` in `stl/config/<configuration>/` names both, for the testbench
+  here.
   After changing it, or a test, `make expected` writes the expected signatures
   again; that needs the simulator (`make sim`).
 - **A place for two sections** in the linker script: `.stl_data`, the 200 bytes
@@ -89,7 +90,8 @@ The whole list is in [doc/assumptions.md](doc/assumptions.md).
   The figures here are for commit `743aa1ac58a2`.
 - [Verilator](https://verilator.org) 5.052 or later
 - A RISC-V GCC that can build `rv32imc` (`riscv64-unknown-elf-gcc` by default)
-- Python 3.11 or later with [pyslang](https://pypi.org/project/pyslang/)
+- Python 3.11 or later with [pyslang](https://pypi.org/project/pyslang/) and
+  [PyYAML](https://pypi.org/project/PyYAML/)
 - For the fault analysis (`make waive`) and the gate-level flow (`make
   gate-*`): [Yosys](https://github.com/YosysHQ/yosys) with the
   [slang frontend](https://github.com/povik/yosys-slang), and the SAT solver
@@ -185,6 +187,35 @@ make gate-report     # coverage by unit, and by instance of the RTL hierarchy
 make fmeda           # a workbook to support a failure-mode analysis
 ```
 
+### Other configurations of the core
+
+`CONFIG` picks the configuration of the core, by its name in Ibex's
+`ibex_configs.yaml`. It goes with every command:
+
+```sh
+make CONFIG=maxperf sim golden
+make CONFIG=maxperf faults waive sims campaign report
+```
+
+The default is `small`. What is built for another configuration goes to a
+directory of its name in the build directory, here `../ibex-build/maxperf`, so
+the configurations do not get in each other's way.
+
+| `CONFIG` | what it adds | has no test yet | RTL faults | detected | without those of no effect |
+| --- | --- | --- | --- | --- | --- |
+| `small` | | | 51,224 | 56.45 % | 75.96 % |
+| `maxperf` | write-back stage, branch target ALU, single-cycle multiplier, Zcb, Zcmp | Zcb, Zcmp | 52,208 | 58.46 % | 77.45 % |
+| `maxperf-pmp` | the same, and a PMP with 16 entries | Zcb, Zcmp, PMP | 64,426 | 47.92 % | 59.28 % |
+| `maxperf-pmp-bmbalanced` | the same, and bit manipulation | Zcb, Zcmp, PMP, bit manipulation | | not measured | |
+| `maxperf-pmp-bmfull` | the same, and more of it | Zcb, Zcmp, PMP, bit manipulation | | not measured | |
+
+All nine tests pass on a fault-free core of each. What has no test shows in
+the figures only in part: the instructions of Zcb and Zcmp are decoded inside
+`case` statements, where the RTL has no signals to inject a fault into, so the
+gap is in the gate netlist. No complete campaign at gate level has been run for
+any of them but `small`. The library has not been adapted to the other names
+in `ibex_configs.yaml`.
+
 ## Making a release
 
 ```sh
@@ -197,7 +228,8 @@ with its inputs empty, the documentation, and `VERSIONS.txt`, which says what
 they were made with. It is refused if something is not committed, or if a
 campaign was run with another program than this commit builds.
 `CAMPAIGNS=<directory>` names the build directory with the campaigns, if it is
-another one.
+another one. With `CONFIG` the package is for that configuration, and has its
+name.
 
 ## Documentation
 

@@ -92,10 +92,17 @@ back before it returns, with these exceptions:
   while it runs, and nothing in the system reacts to them by itself.
 - `stl_csr` assumes that the fetch of an instruction takes fewer than 32
   cycles.
+- With a PMP, `stl_trap` takes entry 0 for as long as it runs user-mode code,
+  and puts it back. Entry 0 is not locked, nor is entry 1 if it takes its lower
+  bound from entry 0 (TOR), and `mseccfg` is 0, as it is after a reset. The
+  entries the application has set up let machine mode run the library and use
+  its memory.
 
 ### The core's configuration and inputs
 
-- The configuration is the one in `tb/stl_core.sv` (Ibex `small`).
+- The configuration of the core is the one the library was built for
+  (`stl_config.h` and `stl_expected.h` in `stl/config/<configuration>/`). The
+  figures in this documentation are for Ibex `small`.
 - The inputs tied to a constant there never change. The fault analysis takes
   them as constants. Every other input, the interrupts among them, may do
   anything.
@@ -123,6 +130,9 @@ back before it returns, with these exceptions:
   a late grant is not exercised, so its faults cannot be detected here. The
   testbench can make the core wait (`+bus_wait`); that is used to check that
   the signatures do not depend on timing, not for the fault runs.
+- **Not everything is tested in the larger configurations.** The tests are
+  those for `small`. They run on the configurations with Zcb and Zcmp, a PMP
+  and bit manipulation, but none of them exercises these.
 - **Debug mode is not tested.** The debug request is tied off (see above),
   and a program cannot get there by itself.
 - **The high address bits never change.** Code and data are in one megabyte,

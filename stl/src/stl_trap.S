@@ -16,7 +16,10 @@
 //
 // For this the test takes over the trap vector. It changes, and puts back
 // before it returns: mtvec, mstatus, mie, mepc, mcause, mtval, mcounteren and
-// the Ibex register cpuctrlsts. While it runs, interrupts are off, the core
+// the Ibex register cpuctrlsts. With a PMP (stl_config.h) also entry 0 of it:
+// user mode may do nothing that no entry allows. The entry must not be locked,
+// nor entry 1 if that takes its lower bound from entry 0, and mseccfg must be
+// 0, as after a reset. While the test runs, interrupts are off, the core
 // is in user mode for a few instructions at a time, and a trap that is not
 // one of the test's own makes the test fail.
 //
@@ -74,6 +77,9 @@
   .balign 4
 stl_trap_save:
   .space 4 * 8
+#ifdef STL_CFG_PMP
+  .space 4 * 2
+#endif
 
   .section .text
 
@@ -165,11 +171,15 @@ stl_trap:
   TRAP .word 0x10500073 | (31 << 15)   // wfi with a source register
   TRAP .word 0x30004073            // a CSR instruction with function code 4
   // registers that do not exist in this configuration
+#ifndef STL_CFG_PMP
   TRAP csrr a4, 0x3a0              // pmpcfg0
   TRAP csrr a4, 0x3bf              // pmpaddr15
+#endif
   TRAP csrr a4, 0x7a0              // tselect
   TRAP csrr a4, 0x7a1              // tdata1
+#ifndef STL_CFG_PMP
   TRAP csrr a4, 0x747              // mseccfg
+#endif
   TRAP csrr a4, 0x000
   TRAP csrr a4, 0x5a8              // scontext
   TRAP csrr a4, 0xbc1              // a CHERIoT register
@@ -197,6 +207,15 @@ stl_trap:
   // ---------------------------------------------------------------------
   // User mode
   // ---------------------------------------------------------------------
+#ifdef STL_CFG_PMP
+  csrr a5, pmpaddr0
+  sw   a5, 32(a2)
+  csrr a5, pmpcfg0
+  sw   a5, 36(a2)
+  li   a5, -1                      // the whole address space,
+  csrw pmpaddr0, a5
+  csrwi pmpcfg0, 0x1f              // to read, write and execute
+#endif
   TRAP_U ecall
   csrsi mstatus, MSTATUS_MIE
   TRAP_U ebreak
@@ -229,6 +248,12 @@ stl_trap:
 3:
   ecall
 2:
+#ifdef STL_CFG_PMP
+  lw   a5, 36(a2)
+  csrw pmpcfg0, a5
+  lw   a5, 32(a2)
+  csrw pmpaddr0, a5
+#endif
 
 #ifdef STL_CFG_BUS_ERROR_ADDR_0
   // ---------------------------------------------------------------------

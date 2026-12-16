@@ -10,6 +10,12 @@ IBEX_ROOT ?= $(abspath ../ibex)
 BUILD     ?= $(abspath ../ibex-build)
 export IBEX_ROOT
 
+# The configuration of the core, by its name in Ibex's ibex_configs.yaml. What
+# is built for `small` is in $(BUILD) itself, for any other in a directory of
+# its name in there.
+CONFIG ?= small
+OUT    := $(BUILD)$(if $(filter-out small,$(CONFIG)),/$(CONFIG))
+
 VERILATOR ?= verilator
 CROSS     ?= riscv64-unknown-elf-
 PYTHON    ?= python3
@@ -29,7 +35,7 @@ VLT ?=
 NETLIST ?=
 CELLS ?=
 
-SIM_DIR := $(BUILD)/sim/$(SIM)
+SIM_DIR := $(OUT)/sim/$(SIM)
 SIM_BIN := $(SIM_DIR)/Vstl_tb
 
 # Parallel compile jobs for one simulator; 0 lets Verilator use every core.
@@ -41,10 +47,18 @@ VFLAGS := --cc --exe --build -j $(VJOBS) --vpi --top-module stl_tb \
           -O3 --x-assign 0 --x-initial 0 --no-assert -Wno-fatal \
           -CFLAGS "-O2 -std=c++17 -I$(abspath sw/common)"
 
+# Every field of the configuration, as a macro for tb/stl_core.sv. The flow
+# reads it the same way (flow/stlflow/config.py).
+CORE_CONFIGS := $(IBEX_ROOT)/ibex_configs.yaml
+CORE_FIELDS   = $(shell $(PYTHON) $(IBEX_ROOT)/util/ibex_config.py \
+                  --config_filename $(CORE_CONFIGS) $(CONFIG) fusesoc_opts)
+CORE_DEFS     = $(patsubst --%,-DIBEX_CFG_%,$(or $(CORE_FIELDS),$(error \
+                  cannot read the configuration '$(CONFIG)' from $(CORE_CONFIGS))))
+
 TB_SRCS := tb/stl_tb.sv tb/main.cpp
 ifeq ($(NETLIST),)
-CORE_DEPS := rtl.f tb/stl_core.sv
-CORE_ARGS := -f rtl.f $(VLT) $(abspath tb/stl_core.sv)
+CORE_DEPS := rtl.f tb/stl_core.sv $(CORE_CONFIGS)
+CORE_ARGS  = $(CORE_DEFS) -f rtl.f $(VLT) $(abspath tb/stl_core.sv)
 else
 CORE_DEPS := $(NETLIST) $(CELLS)
 CORE_ARGS := $(VLT) $(CORE_DEPS)
@@ -63,20 +77,21 @@ $(SIM_BIN): $(CORE_DEPS) $(TB_SRCS) sw/common/stl_regs.h $(VLT)
 # Which tools the flow would use here, and whether they will do.
 .PHONY: check-tools
 check-tools:
-	@$(PYTHON) scripts/check_tools.py --ibex-root $(IBEX_ROOT) --build $(BUILD) \
+	@$(PYTHON) scripts/check_tools.py --ibex-root $(IBEX_ROOT) --build $(OUT) \
 	  --verilator $(VERILATOR) --cross $(CROSS)
 
 # Software: make sw PROG=smoke
 PROG ?= smoke
-SW_DIR := $(BUILD)/sw/$(PROG)
+SW_DIR := $(OUT)/sw/$(PROG)
 SW_ELF := $(SW_DIR)/$(PROG).elf
 SW_SRCS := sw/common/crt0.S $(wildcard sw/$(PROG)/*.c sw/$(PROG)/*.S)
 
 # The self-test library, and the programs that are linked with it. STL_CONFIG
 # has what depends on the core's configuration and on the system.
-STL_CONFIG ?= stl/config/small
+STL_CONFIG ?= stl/config/$(CONFIG)
 STL_SRCS   := $(wildcard stl/src/*.S)
-STL_INCS   := -Istl/include -I$(STL_CONFIG)
+STL_INCS    = -Istl/include -I$(if $(wildcard $(STL_CONFIG)/stl_config.h),$(STL_CONFIG),$(error \
+                the library has no configuration $(STL_CONFIG)))
 STL_USERS  := stl stl_check
 ifneq ($(filter $(PROG),$(STL_USERS)),)
 SW_SRCS  += $(STL_SRCS)
@@ -109,10 +124,10 @@ $(SW_ELF): $(SW_SRCS) $(LINK_LD) sw/common/stl_tb.h FORCE
 # The library as an archive, with its headers: make lib. It has the signatures
 # and the addresses of STL_CONFIG built in. No -g: that would put the paths of
 # this machine into it.
-LIB_DIR  := $(BUILD)/lib
-LIB_OBJS := $(patsubst stl/src/%.S,$(BUILD)/lib_obj/%.o,$(STL_SRCS))
+LIB_DIR  := $(OUT)/lib
+LIB_OBJS := $(patsubst stl/src/%.S,$(OUT)/lib_obj/%.o,$(STL_SRCS))
 
-$(BUILD)/lib_obj/%.o: stl/src/%.S FORCE
+$(OUT)/lib_obj/%.o: stl/src/%.S FORCE
 	@mkdir -p $(@D)
 	$(CROSS)gcc $(ARCH) $(STL_INCS) -c -o $@ $<
 
@@ -136,8 +151,8 @@ lib: $(LIB_OBJS)
 #                        and checks that it left the caller's registers and
 #                        memory alone; the testbench's write guard must have
 #                        nothing to report.
-GOLDEN_SIM   := $(BUILD)/sim/golden/Vstl_tb
-EXPECTED_DIR := $(BUILD)/sw/stl_expected
+GOLDEN_SIM   := $(OUT)/sim/golden/Vstl_tb
+EXPECTED_DIR := $(OUT)/sw/stl_expected
 GEN_EXPECTED  = $(PYTHON) scripts/gen_expected.py --sim $(GOLDEN_SIM) \
                 --vmem $(EXPECTED_DIR)/stl.vmem --ids stl/include/stl.h
 
@@ -157,33 +172,34 @@ ALTERNATE_LD := sw/stl_check/alternate_layout.ld
 
 golden:
 	$(MAKE) sw PROG=stl
-	$(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl/stl.vmem --quiet | tee $(BUILD)/sw/stl/golden.log
-	@grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl/golden.log
+	$(GOLDEN_SIM) +vmem=$(OUT)/sw/stl/stl.vmem --quiet | tee $(OUT)/sw/stl/golden.log
+	@grep -q 'STL END .*result=PASS' $(OUT)/sw/stl/golden.log
 	@for seed in $(BUS_WAIT_SEEDS); do \
-	  $(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl/stl.vmem +bus_wait=$$seed --quiet \
-	    | grep 'STL END' | tee $(BUILD)/sw/stl/golden.wait.log; \
-	  grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl/golden.wait.log || exit 1; \
+	  $(GOLDEN_SIM) +vmem=$(OUT)/sw/stl/stl.vmem +bus_wait=$$seed --quiet \
+	    | grep 'STL END' | tee $(OUT)/sw/stl/golden.wait.log; \
+	  grep -q 'STL END .*result=PASS' $(OUT)/sw/stl/golden.wait.log || exit 1; \
 	done
-	$(MAKE) sw PROG=stl SW_DIR=$(BUILD)/sw/stl_alternate LINK_LD=$(ALTERNATE_LD)
-	$(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl_alternate/stl.vmem --quiet \
-	  | grep 'STL END' | tee $(BUILD)/sw/stl_alternate/golden.log
-	@grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl_alternate/golden.log
+	$(MAKE) sw PROG=stl SW_DIR=$(OUT)/sw/stl_alternate LINK_LD=$(ALTERNATE_LD)
+	$(GOLDEN_SIM) +vmem=$(OUT)/sw/stl_alternate/stl.vmem --quiet \
+	  | grep 'STL END' | tee $(OUT)/sw/stl_alternate/golden.log
+	@grep -q 'STL END .*result=PASS' $(OUT)/sw/stl_alternate/golden.log
 	$(MAKE) lib
-	$(MAKE) sw PROG=stl SW_DIR=$(BUILD)/sw/stl_lib STL_SRCS=$(LIB_DIR)/libstl.a \
+	$(MAKE) sw PROG=stl SW_DIR=$(OUT)/sw/stl_lib STL_SRCS=$(LIB_DIR)/libstl.a \
 	  STL_INCS=-I$(LIB_DIR)/include
-	$(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl_lib/stl.vmem --quiet \
-	  | grep 'STL END' | tee $(BUILD)/sw/stl_lib/golden.log
-	@grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl_lib/golden.log
+	$(GOLDEN_SIM) +vmem=$(OUT)/sw/stl_lib/stl.vmem --quiet \
+	  | grep 'STL END' | tee $(OUT)/sw/stl_lib/golden.log
+	@grep -q 'STL END .*result=PASS' $(OUT)/sw/stl_lib/golden.log
 	$(MAKE) sw PROG=stl_check
 	@for wait in "" $(addprefix +bus_wait=,$(BUS_WAIT_SEEDS)); do \
-	  $(GOLDEN_SIM) +vmem=$(BUILD)/sw/stl_check/stl_check.vmem $$wait --quiet \
-	    | grep 'STL END\|STL GUARD' | tee $(BUILD)/sw/stl_check/check.log; \
-	  grep -q 'STL END .*result=PASS' $(BUILD)/sw/stl_check/check.log || exit 1; \
-	  ! grep -q 'STL GUARD' $(BUILD)/sw/stl_check/check.log || exit 1; \
+	  $(GOLDEN_SIM) +vmem=$(OUT)/sw/stl_check/stl_check.vmem $$wait --quiet \
+	    | grep 'STL END\|STL GUARD' | tee $(OUT)/sw/stl_check/check.log; \
+	  grep -q 'STL END .*result=PASS' $(OUT)/sw/stl_check/check.log || exit 1; \
+	  ! grep -q 'STL GUARD' $(OUT)/sw/stl_check/check.log || exit 1; \
 	done
 
 # The fault-injection flow; see flow/stlflow.
-STLFLOW := PYTHONPATH=flow $(PYTHON) -m stlflow --build-dir $(BUILD) --ibex-root $(IBEX_ROOT)
+STLFLOW := PYTHONPATH=flow $(PYTHON) -m stlflow --build-dir $(BUILD) --ibex-root $(IBEX_ROOT) \
+           --core-config $(CONFIG)
 CAMPAIGN ?= stl
 
 .PHONY: faults waive sims campaign report
@@ -199,14 +215,14 @@ sims:
 	$(STLFLOW) build
 
 campaign:
-	$(STLFLOW) run $(BUILD)/sw/$(CAMPAIGN)/$(CAMPAIGN).vmem --name $(CAMPAIGN) $(RUN_FLAGS)
+	$(STLFLOW) run $(OUT)/sw/$(CAMPAIGN)/$(CAMPAIGN).vmem --name $(CAMPAIGN) $(RUN_FLAGS)
 
 # One row per fault as well: make report REPORT_FLAGS="--csv faults.csv"
 report:
 	$(STLFLOW) report --name $(CAMPAIGN) $(REPORT_FLAGS)
 
 # The same campaign on a gate netlist of the core; see doc/gate.md. Everything
-# it makes is under $(BUILD)/gate. `make gate-netlist` needs Yosys, like waive.
+# it makes is under $(OUT)/gate. `make gate-netlist` needs Yosys, like waive.
 STLGATE := $(STLFLOW) gate
 
 .PHONY: gate-netlist gate-faults gate-sims gate-campaign gate-report fmeda
@@ -220,14 +236,14 @@ gate-sims:
 	$(STLGATE) build
 
 gate-campaign:
-	$(STLGATE) run $(BUILD)/sw/$(CAMPAIGN)/$(CAMPAIGN).vmem --name $(CAMPAIGN) $(RUN_FLAGS)
+	$(STLGATE) run $(OUT)/sw/$(CAMPAIGN)/$(CAMPAIGN).vmem --name $(CAMPAIGN) $(RUN_FLAGS)
 
 # One row per instance as well: make gate-report REPORT_FLAGS="--blocks-csv blocks.csv"
 gate-report:
 	$(STLGATE) report --name $(CAMPAIGN) $(REPORT_FLAGS)
 
 # A workbook to support a failure-mode analysis (doc/fmeda.md), and its measured
-# rows as CSV: $(BUILD)/gate/fmeda/$(CAMPAIGN)-fmeda.xlsx and .csv. Needs openpyxl.
+# rows as CSV: $(OUT)/gate/fmeda/$(CAMPAIGN)-fmeda.xlsx and .csv. Needs openpyxl.
 fmeda:
 	$(STLGATE) fmeda --name $(CAMPAIGN)
 
@@ -238,10 +254,10 @@ CAMPAIGNS ?= $(BUILD)
 .PHONY: release
 release: golden check-expected
 	$(PYTHON) scripts/release.py $(VERSION) --build $(BUILD) --campaigns $(CAMPAIGNS) \
-	  --ibex-root $(IBEX_ROOT) --cross $(CROSS)
+	  --core-config $(CONFIG) --ibex-root $(IBEX_ROOT) --cross $(CROSS)
 
 .PHONY: FORCE clean
 FORCE:
 
 clean:
-	rm -rf $(BUILD)/sim $(BUILD)/sw $(BUILD)/lib $(BUILD)/lib_obj
+	rm -rf $(OUT)/sim $(OUT)/sw $(OUT)/lib $(OUT)/lib_obj

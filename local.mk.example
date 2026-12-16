@@ -11,6 +11,9 @@
 #IBEX_ROOT  ?= $(HOME)/ibex
 #BUILD      ?= $(HOME)/ibex-build
 
+# The configuration of the core, by its name in Ibex's ibex_configs.yaml.
+#CONFIG     ?= small
+
 # The tools, with their defaults. A name is looked for on the PATH.
 #VERILATOR  ?= verilator
 #CROSS      ?= riscv64-unknown-elf-

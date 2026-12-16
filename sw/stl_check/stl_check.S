@@ -27,6 +27,7 @@
 // `make golden` runs this and wants a pass without a line from the guard.
 
 #include "stl.h"
+#include "stl_config.h"
 #include "stl_tb.h"
 
   .option norvc
@@ -181,7 +182,13 @@ check_sp:
   .space 4
 check_flow:
   .space 4
+#ifdef STL_CFG_PMP
+#define NUM_CSRS 13
+#define PMP_CSRS , pmpcfg0, pmpaddr0
+#else
 #define NUM_CSRS 11
+#define PMP_CSRS
+#endif
 #define NUM_COUNTERS 4
 check_before:
   .space 4 * (NUM_CSRS + NUM_COUNTERS)
@@ -229,7 +236,7 @@ check_fail:
 check_csr_read:
   .set check_i, 0
   .irp csr, mstatus, mie, mtvec, mscratch, mepc, mcause, mtval, mcounteren, mcountinhibit, \
-            0x7c0, mip, mcycle, mcycleh, minstret, minstreth
+            0x7c0, mip PMP_CSRS, mcycle, mcycleh, minstret, minstreth
   csrr t0, \csr
   sw   t0, 4 * check_i(a2)
   .set check_i, check_i + 1
@@ -277,6 +284,17 @@ check_csr_compare:
 
   .globl main
 main:
+#ifdef STL_CFG_PMP
+  // In round 1 loads and stores are those of user mode (MPRV), so an entry of
+  // the PMP has to allow them. This is entry 1, over the whole address space.
+  // Entry 0 is off and holds values that stl_trap has to put back.
+  li   t0, 0x15a5a5a5
+  csrw pmpaddr0, t0
+  li   t0, -1
+  csrw pmpaddr1, t0
+  li   t0, 0x1f01                  // entry 0: only its read bit is set
+  csrw pmpcfg0, t0
+#endif
   li   t0, STL_CTRL_BASE
   li   t1, STL_STATUS_INJECT_START
   sw   t1, STL_REG_STATUS(t0)

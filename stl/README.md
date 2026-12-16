@@ -7,10 +7,10 @@ file here includes one outside it.
 | --- | --- |
 | `include/stl.h` | the interface: the tests, and what the caller has to provide |
 | `src/` | the tests, in assembly, one file each |
-| `config/small/` | for Ibex in its `small` configuration, on the testbench of this repository: what the tests are told about the system (`stl_config.h`), and the signatures a fault-free core produces there (`stl_expected.h`) |
+| `config/<name>/` | for Ibex in the configuration of that name, on the testbench of this repository: what the tests are told about the system and the core (`stl_config.h`), and the signatures a fault-free core produces there (`stl_expected.h`) |
 
-To build it, assemble `src/*.S` with the C preprocessor and these two
-directories on the include path:
+To build it, assemble `src/*.S` with the C preprocessor, and `include/` and
+the directory of your configuration on the include path:
 
 ```sh
 riscv64-unknown-elf-gcc -march=rv32imc_zicsr -mabi=ilp32 -mcmodel=medany \
@@ -20,9 +20,10 @@ riscv64-unknown-elf-gcc -march=rv32imc_zicsr -mabi=ilp32 -mcmodel=medany \
 In the repository, `make lib` does this and makes an archive of it, with the
 headers next to it.
 
-For another system, copy `config/small/`, change `stl_config.h` and generate
-`stl_expected.h` again. For another configuration of the core that is not
-enough: some of the tests are written for this one.
+For another system, copy the directory, change `stl_config.h` and generate
+`stl_expected.h` again. For a configuration of the core that is not there,
+that may not be enough: what some of the tests expect depends on what the core
+has.
 
 The linker script has to place two sections, `.stl_data` and `.stl_far`. That,
 and everything else about the library, is in
