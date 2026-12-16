@@ -8,6 +8,7 @@
     build    one simulator per chunk, and one of the netlist as it is
     run      one simulation per fault
     report   coverage by unit, and by instance of the RTL hierarchy
+    fmeda    the same by part of the core, as a workbook for a failure-mode analysis
 
 It is a flow of its own next to the RTL one: its fault list, simulators and
 results live under <build>/gate and nothing of the RTL flow is needed to run
@@ -72,5 +73,9 @@ def main(cfg: Config, args) -> int:
     if args.gate_cmd == "report":
         from . import report
         return report.report(cfg, args.name, args.csv, args.blocks_csv)
+
+    if args.gate_cmd == "fmeda":
+        from . import fmeda
+        return fmeda.run(cfg, args.name)
 
     return 2

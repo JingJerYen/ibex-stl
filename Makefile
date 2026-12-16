@@ -197,7 +197,7 @@ report:
 # it makes is under $(BUILD)/gate. `make gate-netlist` needs Yosys, like waive.
 STLGATE := $(STLFLOW) gate
 
-.PHONY: gate-netlist gate-faults gate-sims gate-campaign gate-report
+.PHONY: gate-netlist gate-faults gate-sims gate-campaign gate-report fmeda
 gate-netlist:
 	$(STLGATE) netlist
 
@@ -213,6 +213,11 @@ gate-campaign:
 # One row per instance as well: make gate-report REPORT_FLAGS="--blocks-csv blocks.csv"
 gate-report:
 	$(STLGATE) report --name $(CAMPAIGN) $(REPORT_FLAGS)
+
+# A workbook to support a failure-mode analysis (doc/fmeda.md), and its measured
+# rows as CSV: $(BUILD)/gate/fmeda/$(CAMPAIGN)-fmeda.xlsx and .csv. Needs openpyxl.
+fmeda:
+	$(STLGATE) fmeda --name $(CAMPAIGN)
 
 .PHONY: FORCE clean
 FORCE:

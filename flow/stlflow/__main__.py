@@ -57,6 +57,9 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--csv", type=Path, help="also write one row per fault here")
     g.add_argument("--blocks-csv", type=Path, help="also write one row per instance here")
 
+    g = gsub.add_parser("fmeda", help="write the FMEDA workbook of one program")
+    g.add_argument("--name", required=True)
+
     args = ap.parse_args(argv)
     cfg = config.load(args.config, args.build_dir, args.ibex_root)
 

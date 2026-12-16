@@ -33,7 +33,8 @@ _COLS = ["instance", "module", "cells", "flops", "cells_pct", "faults", "waived"
          "monitor_coverage_pct"]
 
 
-def _blocks(cfg: Config, con) -> list[dict]:
+def blocks(cfg: Config, con) -> list[dict]:
+    """One row per instance: its cells, its faults, and what happened to them."""
     cells: Counter = Counter()
     flops: Counter = Counter()
     module: dict[str, str] = {}
@@ -63,6 +64,7 @@ def _blocks(cfg: Config, con) -> list[dict]:
         c["detected"] += hit
         c["detected_kept"] += hit and reason is None
         c["monitor"] += verdict is not None and verdict != "pass"
+        c[outcome] += 1
     total_cells = sum(cells.values())
     rows = []
     for inst in sorted(cells):
@@ -76,6 +78,7 @@ def _blocks(cfg: Config, con) -> list[dict]:
             "coverage_without_waived_pct": 100 * c["detected_kept"] / kept if kept else 0.0,
             "monitor_detected": c["monitor"],
             "monitor_coverage_pct": 100 * c["monitor"] / c["faults"] if c["faults"] else 0.0,
+            "outcomes": {o: c[o] for o in db.OUTCOMES},
         })
     return rows
 
@@ -86,7 +89,7 @@ def report(cfg: Config, name: str, csv_out: Path | None, blocks_out: Path | None
     if not path.exists():
         return rc
     con = db.connect(path)
-    rows = _blocks(cfg, con)
+    rows = blocks(cfg, con)
     width = max(len(r["instance"]) for r in rows)
     print()
     print("By instance of the RTL hierarchy")
@@ -103,7 +106,7 @@ def report(cfg: Config, name: str, csv_out: Path | None, blocks_out: Path | None
               f"{r['coverage_without_waived_pct']:>8.2f}{r['monitor_coverage_pct']:>11.2f}")
     if blocks_out:
         with open(blocks_out, "w", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=_COLS)
+            w = csv.DictWriter(f, fieldnames=_COLS, extrasaction="ignore")
             w.writeheader()
             for r in rows:
                 w.writerow({k: f"{v:.2f}" if isinstance(v, float) else v for k, v in r.items()})

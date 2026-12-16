@@ -15,6 +15,7 @@ figure of one can be set against the same figure of the other.
 | simulators | `make gate-sims` | one of the netlist as it is, one per chunk | `sim/` |
 | campaign | `make gate-campaign` | one run per fault | `campaign/stl/results.db` |
 | report | `make gate-report` | the tables | |
+| workbook | `make fmeda` | a spreadsheet for a failure-mode analysis, see [fmeda.md](fmeda.md) | `fmeda/` |
 
 `make gate-netlist` needs Yosys with the slang frontend, as `make waive`
 does. The program is the one `make golden` builds. `flow/stlflow/gate` is the
@@ -216,7 +217,8 @@ instance                                  cells flops  cells %  faults  waived  
 For a failure-mode analysis, a row is a part of the core: `cells %` stands in
 for its share of the failure rate, and the coverage is the diagnostic
 coverage of the self-test for it. That stand-in counts every cell alike. With
-a cell library the share would be an area; the flow has none.
+a cell library the share would be an area; the flow has none. `make fmeda`
+writes a workbook that goes on from here, see [fmeda.md](fmeda.md).
 
 ## What it gives today
 
