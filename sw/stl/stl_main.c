@@ -39,6 +39,9 @@ static const struct stl_test tests[] = {
 #ifdef STL_CFG_PMP
     {STL_ID_PMP, STL_FLOW_STEP(STL_ID_PMP), stl_pmp},
 #endif
+#ifdef STL_CFG_BITMANIP
+    {STL_ID_BITMANIP, STL_FLOW_STEP(STL_ID_BITMANIP), stl_bitmanip},
+#endif
 };
 
 #define NUM_TESTS (sizeof(tests) / sizeof(tests[0]))

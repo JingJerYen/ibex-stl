@@ -53,6 +53,7 @@
 #define STL_ID_DECODE 9
 #define STL_ID_ZC 10
 #define STL_ID_PMP 11
+#define STL_ID_BITMANIP 12
 
 // Flow counter
 //
@@ -79,6 +80,7 @@ uint32_t stl_branch(void);   // jumps, branches and the return addresses they le
 uint32_t stl_decode(void);   // decoder: the encodings next to the valid ones are refused
 uint32_t stl_zc(void);       // Zcb, Zcmp; there only if the core has them, see stl_config.h
 uint32_t stl_pmp(void);      // physical memory protection; there only if the core has it
+uint32_t stl_bitmanip(void);  // Zba, Zbb, Zbs, or with them Zbc, Zbkb, Zbkx; the same
 
 extern volatile uint32_t stl_flow;
 

@@ -336,6 +336,11 @@ main:
   csrw pmpcfg2, t0
   csrwi 0x747, 0
 #endif
+#ifdef STL_CFG_BITMANIP
+  ROUND_0 stl_bitmanip, STL_ID_BITMANIP
+
+  ROUND_1 stl_bitmanip, STL_ID_BITMANIP
+#endif
 
 #if defined(STL_CFG_ZCB) || defined(STL_CFG_ZCMP)
   ROUND_1 stl_zc, STL_ID_ZC

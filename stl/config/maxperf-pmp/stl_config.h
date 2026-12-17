@@ -39,14 +39,15 @@
 
 // What the core has beyond RV32IMC, one line for each of these:
 //
-//   STL_CFG_ZCB       the extension Zcb
-//   STL_CFG_ZCMP      the extension Zcmp
-//   STL_CFG_PMP       physical memory protection, with 16 entries
-//   STL_CFG_BITMANIP  bit manipulation, RV32BBalanced or more
+//   STL_CFG_ZCB            the extension Zcb
+//   STL_CFG_ZCMP           the extension Zcmp
+//   STL_CFG_PMP            physical memory protection, with 16 entries
+//   STL_CFG_BITMANIP       bit manipulation, RV32BBalanced: Zba, Zbb, Zbs
+//   STL_CFG_BITMANIP_FULL  besides the one before, for RV32BFull: Zbc, Zbkb, Zbkx
 //
 // The tests that expect a trap where the core has nothing depend on it.
-// stl_zc, which tests the first two, is built if one of them is defined, and
-// stl_pmp if the core has a PMP.
+// stl_zc, which tests the first two, is built if one of them is defined,
+// stl_pmp if the core has a PMP, and stl_bitmanip if it has bit manipulation.
 #define STL_CFG_ZCB
 #define STL_CFG_ZCMP
 #define STL_CFG_PMP

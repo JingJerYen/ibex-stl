@@ -143,9 +143,6 @@ back before it returns, with these exceptions:
   a late grant is not exercised, so its faults cannot be detected here. The
   testbench can make the core wait (`+bus_wait`); that is used to check that
   the signatures do not depend on timing, not for the fault runs.
-- **Not everything is tested in the larger configurations.** No test exercises
-  bit manipulation beyond the three instructions `stl_zc` reaches by their
-  16-bit forms: `sext.b`, `sext.h` and `zext.h`.
 - **What cannot be undone in a PMP is not tested**: that an entry locked while
   `mseccfg.RLB` is 0 can no longer be written, and what `mseccfg.MML` and
   `mseccfg.MMWP` change. Only a reset clears these. What a locked entry

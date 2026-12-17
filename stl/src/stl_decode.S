@@ -31,7 +31,8 @@
 //
 // What is refused depends on the configuration of the core. The lists below
 // are for RV32IMC without a PMP; what a core has beyond that (stl_config.h) is
-// taken out of them, and is not tested here.
+// taken out of them. With bit manipulation, the neighbours of its instructions
+// are added.
 //
 // For this the test takes over the trap vector. It changes, and puts back
 // before it returns: mtvec, mstatus, mie, mepc, mcause, mtval, the Ibex
@@ -233,6 +234,51 @@ stl_decode:
   P32 ENC_R(\f7, 26, 13, 5, 14, 0x13)
   .endif
   .endr
+#ifdef STL_CFG_BITMANIP
+  // Next to the instructions of bit manipulation: register-register ones, then
+  // those with a constant or with one operand.
+  .macro NO_R f7, f3
+  P32 ENC_R(\f7, 21, 10, \f3, 14, 0x33)
+  .endm
+  .macro NO_I imm, f3
+  P32 ENC_I(\imm, 21, \f3, 10, 0x13)
+  .endm
+  .irp f7, 0x16, 0x25, 0x70
+  NO_R \f7, 1
+  .endr
+  .irp f7, 0x11, 0x15, 0x16, 0x18, 0x30
+  NO_R \f7, 2
+  .endr
+  .irp f7, 0x04, 0x14
+  NO_R \f7, 3
+  NO_R \f7, 6
+  .endr
+  .irp f7, 0x15, 0x18, 0x24
+  NO_R \f7, 4
+  .endr
+  NO_R 0x34, 5
+  NO_R 0x06, 7
+  NO_R 0x24, 7
+  .irp imm, 0x087, 0x08b, 0x08e, 0x09f, 0x2a0, 0x603, 0x606, 0x608, 0x88f
+  NO_I \imm, 1
+  .endr
+  .irp imm, 0x283, 0x285, 0x297, 0x298, 0x2a7, 0x387, 0x4a0, 0x688, 0x690, 0x699, 0x69a, 0x69c, 0x6b8
+  NO_I \imm, 5
+  .endr
+#ifndef STL_CFG_BITMANIP_FULL
+  // What only RV32BFull has.
+  .irp f3, 1, 2, 3                 // clmul, clmulr, clmulh
+  NO_R 0x05, \f3
+  .endr
+  NO_R 0x04, 4                     // pack; with x0 it would be zext.h
+  NO_R 0x04, 7                     // packh
+  NO_R 0x14, 2                     // xperm4
+  NO_R 0x14, 4                     // xperm8
+  NO_I 0x687, 5                    // brev8
+  NO_I 0x08f, 1                    // zip
+  NO_I 0x08f, 5                    // unzip
+#endif
+#endif
   // Loads: no 64-bit ones. Stores: three widths. Branches: six conditions.
   // jalr: one form. fence and fence.i are all there is in their opcode.
   .irp f3, 3, 6, 7

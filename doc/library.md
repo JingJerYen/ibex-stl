@@ -207,13 +207,14 @@ the interrupt register `stl_irq` is not built. A change here changes the
 signatures: run `make expected` again.
 
 The same file says what the core has beyond RV32IMC: `STL_CFG_ZCB`,
-`STL_CFG_ZCMP`, `STL_CFG_PMP`, `STL_CFG_BITMANIP`. Four tests depend on it.
-`stl_zc` tests Zcb and Zcmp, `stl_pmp` the PMP, and neither is there without
-what it tests.
+`STL_CFG_ZCMP`, `STL_CFG_PMP`, `STL_CFG_BITMANIP` and, for RV32BFull,
+`STL_CFG_BITMANIP_FULL`. Five tests depend on it. `stl_zc` tests Zcb and Zcmp,
+`stl_pmp` the PMP, `stl_bitmanip` bit manipulation, and none of them is there
+without what it tests.
 `stl_decode` and `stl_trap` expect a trap where the core has no instruction or
 no register, and leave out those that this core has. With a PMP, user mode may
 do nothing until an entry allows it, so `stl_trap` opens entry 0 for its
-user-mode part. Nothing tests bit manipulation yet.
+user-mode part.
 
 The other tests are the same code in every configuration. The signature of
 `stl_csr` differs nevertheless: it measures how many cycles a multiplication
@@ -271,9 +272,10 @@ for everything:
 0x0020_0000  +--------------------------+
 ```
 
-The rest of the library is in the first 64 KiB, where address bits 19 to 16
-are 0; in `.stl_far` bits 19 to 8 are 1. Bit 20 and above are the same
-everywhere in this RAM, and no placement changes that.
+The rest of the library is in the first 64 KiB, where address bits 19 to 16 are
+0 (with bit manipulation the last kilobytes are behind it); in `.stl_far` bits
+19 to 8 are 1. Bit 20 and above are the same everywhere in this RAM, and no
+placement changes that.
 
 ## The tests
 
@@ -379,7 +381,8 @@ instructions of the configuration, each one bit or one field away from one
 that is: the major opcodes RV32IMC does not use, function codes that an
 opcode does not have, the privileged instructions with a wrong bit, the
 addresses next to every control and status register, and the 16-bit
-encodings that are reserved. Each must raise an illegal-instruction
+encodings that are reserved. With bit manipulation, the neighbours of its
+instructions come on top. Each must raise an illegal-instruction
 exception. The handler folds in the cause, the trap value, which is the
 encoding itself, and the distance from the trap before, which says that
 every encoding trapped and none was skipped. `fence` and `fence.i`, which
@@ -421,28 +424,43 @@ The test can run when the system starts and while the application runs. It puts
 the whole PMP aside and back; [assumptions.md](assumptions.md#the-system-around-stl_trap-stl_irq-stl_csr-and-stl_pmp)
 has what that asks of the application.
 
+**`stl_bitmanip`** tests bit manipulation, if the core has it: Zba, Zbb and
+Zbs, and with RV32BFull also Zbc, Zbkb and Zbkx. Every instruction runs over
+the same 102 pairs of operands. The first 78 are the table of `stl_alu`, each
+entry with the next one. The other 24 are irregular values that a fault
+simulation of the ALU's netlist picked, since what the table leaves are faults
+that need several bits at once: in the XOR trees of the carry-less
+multiplication and in the crossbar behind `xperm4` and `xperm8`. Many of their
+second operands hold small numbers in each nibble or byte, so that the crossbar
+picks something rather than returning 0. The forms with the second operand in
+the instruction follow, for the decoder, with the shifts of RV32I among them:
+some constants differ in one or two bits from the code of an instruction with
+one operand, `rori` by 7 from `orc.b` for one.
+
 ## Size and run time
 
 Cycles on the testbench, on a fault-free core, with no bus waits:
 
-| test | code, bytes | `small` | `maxperf` | `maxperf-pmp` |
-| --- | ---: | ---: | ---: | ---: |
-| `stl_regfile` | 11,736 | 3,072 | 3,021 | 3,021 |
-| `stl_alu` | 2,228 | 60,732 | 57,602 | 57,602 |
-| `stl_muldiv` | 708 | 42,716 | 37,817 | 37,817 |
-| `stl_csr` | 8,056 | 25,653 | 25,502 | 25,502 |
-| `stl_trap` | 5,376 | 5,073 | 5,522 | 5,378 |
-| `stl_irq` | 2,304 | 4,074 | 3,919 | 3,919 |
-| `stl_loadstore` | 5,964 | 2,053 | 1,659 | 1,659 |
-| `stl_branch` | 2,408 | 564 | 537 | 537 |
-| `stl_decode` | 3,584 | 18,118 | 18,850 | 18,730 |
-| `stl_zc` | 7,272 | - | 22,753 | 22,753 |
-| `stl_pmp` | 13,312 | - | - | 159,181 |
-| the whole run | | 162,066 | 177,191 | 336,108 |
+| test | code, bytes | `small` | `maxperf` | `maxperf-pmp` | `-bmbalanced` | `-bmfull` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `stl_regfile` | 11,736 | 3,072 | 3,021 | 3,021 | 3,021 | 3,021 |
+| `stl_alu` | 2,228 | 60,732 | 57,602 | 57,602 | 57,602 | 57,602 |
+| `stl_muldiv` | 708 | 42,716 | 37,817 | 37,817 | 37,817 | 37,817 |
+| `stl_csr` | 8,056 | 25,653 | 25,502 | 25,502 | 25,502 | 25,502 |
+| `stl_trap` | 5,376 | 5,073 | 5,522 | 5,378 | 5,378 | 5,378 |
+| `stl_irq` | 2,304 | 4,074 | 3,919 | 3,919 | 3,919 | 3,919 |
+| `stl_loadstore` | 5,964 | 2,053 | 1,659 | 1,659 | 1,659 | 1,659 |
+| `stl_branch` | 2,408 | 564 | 537 | 537 | 537 | 537 |
+| `stl_decode` | 3,584 | 18,118 | 18,850 | 18,730 | 19,900 | 19,600 |
+| `stl_zc` | 7,272 | - | 22,753 | 22,753 | 22,843 | 22,843 |
+| `stl_pmp` | 13,312 | - | - | 159,181 | 159,548 | 159,915 |
+| `stl_bitmanip` | 2,144 | - | - | - | 16,541 | 22,661 |
+| the whole run | | 162,066 | 177,191 | 336,108 | 354,267 | 360,454 |
 
-The code is that in `maxperf-pmp`, with the vector tables and their alignment;
-in the other configurations a test differs by up to 336 bytes. The two with bit
-manipulation take as long as `maxperf-pmp`, to within 100 cycles.
+The last two columns are `maxperf-pmp-bmbalanced` and `maxperf-pmp-bmfull`. The
+code is that in `maxperf-pmp`, for `stl_bitmanip` that in `maxperf-pmp-bmfull`,
+with the vector tables and their alignment; in the other configurations a test
+differs by up to 336 bytes.
 
 ## The check of the library
 

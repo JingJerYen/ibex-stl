@@ -7,8 +7,8 @@ injects every stuck-at fault in simulation, on the RTL and on a gate netlist.
 
 The tests cover the register file, ALU, multiplier and divider, control and
 status registers, exceptions, interrupts, loads and stores, branches and the
-instruction decoder, and, where the core has them, Zcb/Zcmp and physical memory
-protection (PMP).
+instruction decoder, and, where the core has them, Zcb/Zcmp, physical memory
+protection (PMP) and bit manipulation.
 
 ## Results
 
@@ -34,13 +34,12 @@ when the analysis proves that it has no effect; none is waived by hand. The
 | `small` | RV32IMC | 42,486 | 184 | 200 | 162,066 |
 | `maxperf` | + Zcb, Zcmp, write-back stage, branch target ALU, single-cycle multiplier | 50,270 | 184 | 368 | 177,191 |
 | `maxperf-pmp` | + PMP, 16 entries | 63,582 | 192 | 500 | 336,108 |
-| `maxperf-pmp-bmbalanced` | + bit manipulation, balanced | 63,918 | 192 | 500 | 336,029 |
-| `maxperf-pmp-bmfull` | + bit manipulation, full | 63,918 | 192 | 500 | 336,029 |
+| `maxperf-pmp-bmbalanced` | + Zba, Zbb, Zbs | 66,730 | 192 | 500 | 354,267 |
+| `maxperf-pmp-bmfull` | + Zbc, Zbkb, Zbkx | 66,986 | 192 | 500 | 360,454 |
 
 Sizes in bytes, for the library alone. Cycles are for all tests on a fault-free
 core, with a memory that never waits. The tests use no stack. Figures per test
-are in [doc/library.md](doc/library.md#size-and-run-time). Bit manipulation has
-no test of its own yet.
+are in [doc/library.md](doc/library.md#size-and-run-time).
 
 ## Using the library
 
