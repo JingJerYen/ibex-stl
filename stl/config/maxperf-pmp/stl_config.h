@@ -44,8 +44,9 @@
 //   STL_CFG_PMP       physical memory protection, with 16 entries
 //   STL_CFG_BITMANIP  bit manipulation, RV32BBalanced or more
 //
-// The tests that expect a trap where the core has nothing depend on it, and
-// stl_zc, which tests the first two, is built if one of them is defined.
+// The tests that expect a trap where the core has nothing depend on it.
+// stl_zc, which tests the first two, is built if one of them is defined, and
+// stl_pmp if the core has a PMP.
 #define STL_CFG_ZCB
 #define STL_CFG_ZCMP
 #define STL_CFG_PMP

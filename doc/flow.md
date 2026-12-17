@@ -169,3 +169,19 @@ library, which is in `stl/`; `sw/stl_check/` checks that the library's tests
 leave the caller's registers and memory alone (see
 [library.md](library.md#the-check-of-the-library)). A program named in
 `STL_USERS` in the Makefile is linked with the library.
+
+## Making a release
+
+```sh
+make release VERSION=v0.1.0    # ../ibex-build/release/ibex-stl-v0.1.0.tar.gz
+```
+
+The package has the library as source and as an archive, the coverage reports
+of both campaigns with one row per fault, the
+[FMEDA workbook](https://github.com/JingJerYen/faultgrade/blob/main/doc/fmeda.md)
+with its inputs empty, the documentation, and `VERSIONS.txt`, which says what
+they were made with. It is refused if something is not committed, or if a
+campaign was run with another program than this commit builds.
+`CAMPAIGNS=<directory>` names the build directory with the campaigns, if it is
+another one. With `CONFIG` the package is for that configuration, and has its
+name.

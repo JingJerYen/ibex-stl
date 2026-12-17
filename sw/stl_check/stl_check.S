@@ -183,8 +183,10 @@ check_sp:
 check_flow:
   .space 4
 #ifdef STL_CFG_PMP
-#define NUM_CSRS 13
-#define PMP_CSRS , pmpcfg0, pmpaddr0
+#define NUM_CSRS (11 + 21)
+#define PMP_CSRS , 0x747, pmpcfg0, pmpcfg1, pmpcfg2, pmpcfg3, \
+                 pmpaddr0, pmpaddr1, pmpaddr2, pmpaddr3, pmpaddr4, pmpaddr5, pmpaddr6, pmpaddr7, \
+                 pmpaddr8, pmpaddr9, pmpaddr10, pmpaddr11, pmpaddr12, pmpaddr13, pmpaddr14, pmpaddr15
 #else
 #define NUM_CSRS 11
 #define PMP_CSRS
@@ -287,13 +289,24 @@ main:
 #ifdef STL_CFG_PMP
   // In round 1 loads and stores are those of user mode (MPRV), so an entry of
   // the PMP has to allow them. This is entry 1, over the whole address space.
-  // Entry 0 is off and holds values that stl_trap has to put back.
-  li   t0, 0x15a5a5a5
-  csrw pmpaddr0, t0
+  // The others hold values that stl_trap and stl_pmp have to put back. Entry 0
+  // is off; those from 2 on refuse nothing, as entry 1 comes before them.
+  .set i, 0
+  .rept 16
+  li   t0, 0x15a5a5a5 + i * 0x02040811
+  csrw 0x3b0 + i, t0               // pmpaddr0 and on
+  .set i, i + 1
+  .endr
   li   t0, -1
   csrw pmpaddr1, t0
-  li   t0, 0x1f01                  // entry 0: only its read bit is set
+  li   t0, 0x10081f01              // entry 0: only its read bit is set
   csrw pmpcfg0, t0
+  li   t0, 0x09111b0c
+  csrw pmpcfg1, t0
+  li   t0, 0x1c150d18
+  csrw pmpcfg2, t0
+  li   t0, 0x0f171f14
+  csrw pmpcfg3, t0
 #endif
   li   t0, STL_CTRL_BASE
   li   t1, STL_STATUS_INJECT_START
@@ -310,7 +323,21 @@ main:
   ROUND_0 stl_decode, STL_ID_DECODE
 #if defined(STL_CFG_ZCB) || defined(STL_CFG_ZCMP)
   ROUND_0 stl_zc, STL_ID_ZC
+#endif
+#ifdef STL_CFG_PMP
+  ROUND_0 stl_pmp, STL_ID_PMP
 
+  // With an entry of the application locked, as mseccfg.RLB lets it be undone.
+  csrwi 0x747, 4
+  li   t0, 0x1c150d98
+  csrw pmpcfg2, t0
+  ROUND_1 stl_pmp, STL_ID_PMP
+  li   t0, 0x1c150d18
+  csrw pmpcfg2, t0
+  csrwi 0x747, 0
+#endif
+
+#if defined(STL_CFG_ZCB) || defined(STL_CFG_ZCMP)
   ROUND_1 stl_zc, STL_ID_ZC
 #endif
   ROUND_1 stl_decode, STL_ID_DECODE

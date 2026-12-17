@@ -21,8 +21,10 @@
 //   - A watchdog and a handler for unexpected traps. A fault can make a test
 //     hang or trap instead of returning.
 //   - A check of the flow counter, below. stl_run() does it.
-//   - For stl_trap and stl_irq, what stl_config.h asks for. These two and
-//     stl_decode take traps of their own through a vector of their own.
+//   - For stl_trap and stl_irq, what stl_config.h asks for. These two,
+//     stl_decode and stl_pmp take traps of their own through a vector of
+//     their own.
+//   - For stl_pmp, a PMP in which nothing is locked for good: see the test.
 //   - A place for two sections. .stl_data is all the memory the tests write
 //     to; they do not use the stack. It goes into RAM and needs no initial
 //     value.
@@ -50,6 +52,7 @@
 #define STL_ID_BRANCH 8
 #define STL_ID_DECODE 9
 #define STL_ID_ZC 10
+#define STL_ID_PMP 11
 
 // Flow counter
 //
@@ -75,6 +78,7 @@ uint32_t stl_loadstore(void);  // loads and stores: every width, offset and alig
 uint32_t stl_branch(void);   // jumps, branches and the return addresses they leave
 uint32_t stl_decode(void);   // decoder: the encodings next to the valid ones are refused
 uint32_t stl_zc(void);       // Zcb, Zcmp; there only if the core has them, see stl_config.h
+uint32_t stl_pmp(void);      // physical memory protection; there only if the core has it
 
 extern volatile uint32_t stl_flow;
 

@@ -36,6 +36,9 @@ static const struct stl_test tests[] = {
 #if defined(STL_CFG_ZCB) || defined(STL_CFG_ZCMP)
     {STL_ID_ZC, STL_FLOW_STEP(STL_ID_ZC), stl_zc},
 #endif
+#ifdef STL_CFG_PMP
+    {STL_ID_PMP, STL_FLOW_STEP(STL_ID_PMP), stl_pmp},
+#endif
 };
 
 #define NUM_TESTS (sizeof(tests) / sizeof(tests[0]))

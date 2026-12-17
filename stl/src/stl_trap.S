@@ -19,9 +19,9 @@
 // the Ibex register cpuctrlsts. With a PMP (stl_config.h) also entry 0 of it:
 // user mode may do nothing that no entry allows. The entry must not be locked,
 // nor entry 1 if that takes its lower bound from entry 0, and mseccfg must be
-// 0, as after a reset. While the test runs, interrupts are off, the core
-// is in user mode for a few instructions at a time, and a trap that is not
-// one of the test's own makes the test fail.
+// 0, as after a reset. The PMP itself is tested in stl_pmp.S. While the test
+// runs, interrupts are off, the core is in user mode for a few instructions at
+// a time, and a trap that is not one of the test's own makes the test fail.
 //
 // The test must not be called from a trap handler: its exceptions would be
 // exceptions within an exception.

@@ -14,7 +14,7 @@
 | `config/<name>/stl_expected.h` | the signature each test produces on a fault-free core |
 
 `<name>` is a configuration of Ibex, `small` unless `make` is given another
-`CONFIG` ([which there are](../README.md#other-configurations-of-the-core)).
+`CONFIG` ([which there are](../README.md#size-and-run-time)).
 The two files in a directory belong together: the signatures are those of this
 configuration on the system `stl_config.h` describes, which is the testbench.
 `make STL_CONFIG=<directory>` builds with another pair.
@@ -207,12 +207,13 @@ the interrupt register `stl_irq` is not built. A change here changes the
 signatures: run `make expected` again.
 
 The same file says what the core has beyond RV32IMC: `STL_CFG_ZCB`,
-`STL_CFG_ZCMP`, `STL_CFG_PMP`, `STL_CFG_BITMANIP`. Three tests depend on it.
-`stl_zc` tests Zcb and Zcmp, and is not there without them.
+`STL_CFG_ZCMP`, `STL_CFG_PMP`, `STL_CFG_BITMANIP`. Four tests depend on it.
+`stl_zc` tests Zcb and Zcmp, `stl_pmp` the PMP, and neither is there without
+what it tests.
 `stl_decode` and `stl_trap` expect a trap where the core has no instruction or
 no register, and leave out those that this core has. With a PMP, user mode may
 do nothing until an entry allows it, so `stl_trap` opens entry 0 for its
-user-mode part. Nothing tests the PMP or bit manipulation themselves yet.
+user-mode part. Nothing tests bit manipulation yet.
 
 The other tests are the same code in every configuration. The signature of
 `stl_csr` differs nevertheless: it measures how many cycles a multiplication
@@ -226,8 +227,8 @@ own, and the linker script of the system has to place them.
 
 | section | holds | size | where |
 | --- | --- | --- | --- |
-| `.stl_data` | every word the tests write: the registers they put aside, the words `stl_loadstore` works on, the flow counter | 200 bytes; 168 more with Zcb or Zcmp, 8 more with a PMP | anywhere in RAM; needs no initial value |
-| `.stl_far` | a little code of `stl_branch`, four constants of `stl_loadstore`; read, never written | 184 bytes | with the code, as far from the rest of the library as the memory allows |
+| `.stl_data` | every word the tests write: the registers they put aside, the words `stl_loadstore` works on, the flow counter | 200 bytes; 168 more with Zcb or Zcmp, 132 more with a PMP | anywhere in RAM; needs no initial value |
+| `.stl_far` | a little code of `stl_branch`, four constants of `stl_loadstore`; read, never written | 184 bytes; 8 more with a PMP | with the code, as far from the rest of the library as the memory allows |
 
 The tests do not use the stack, and write nowhere else.
 
@@ -401,26 +402,47 @@ two accesses of every store and load, and with moves behind a division or a
 load they have to wait for. What happens when the first access of a push or a
 pop traps is in `stl_trap`.
 
-In the configuration `small`:
+**`stl_pmp`** tests physical memory protection, if the core has it, with 16
+entries. The PMP looks at three addresses: that of a load or store, that of the
+instruction being fetched, and that of the second half of an instruction that
+goes on into the next word. Every entry has comparators of its own for each of
+the three. So the test asks three times over, with every entry: ranges that end
+or begin right next to the address, one for each of its bits; regions that
+differ from it in a single bit, of every size; every permission, in user mode
+and, with the lock bit, in machine mode; and which of several entries that match
+decides. It does so at two places, one next to the code and one in `.stl_far`,
+as a comparator sees a fault in an address bit only where the bit has the other
+value. Where a refusal is expected of every entry, one access asks all 16 at
+once; where one entry has to allow, each is asked alone. Accesses of which one
+half is allowed follow, and every register of the PMP holds a value of its own
+once.
 
-| test | code, bytes | cycles on the testbench |
-| --- | --- | --- |
-| `stl_regfile` | 11,736 | 3,100 |
-| `stl_alu` | 2,228 | 60,700 |
-| `stl_muldiv` | 708 | 42,700 |
-| `stl_csr` | 8,032 | 25,700 |
-| `stl_trap` | 4,392 | 5,100 |
-| `stl_irq` | 1,176 | 4,100 |
-| `stl_loadstore` | 5,964 | 2,100 |
-| `stl_branch` | 2,406 | 600 |
-| `stl_decode` | 3,016 | 18,100 |
+The test can run when the system starts and while the application runs. It puts
+the whole PMP aside and back; [assumptions.md](assumptions.md#the-system-around-stl_trap-stl_irq-stl_csr-and-stl_pmp)
+has what that asks of the application.
 
-The vector tables and handlers of `stl_trap`, `stl_irq` and `stl_decode` come
-on top, some 1,300 bytes, and what the alignment of the three tables to 256
-bytes leaves empty. From the first test to the last it is 162,100 cycles on
-the testbench. In `maxperf`, where `stl_zc` is there as well, it has 7,272
-bytes and takes 22,800 cycles of 177,200; the single-cycle multiplier makes
-some of the others shorter.
+## Size and run time
+
+Cycles on the testbench, on a fault-free core, with no bus waits:
+
+| test | code, bytes | `small` | `maxperf` | `maxperf-pmp` |
+| --- | ---: | ---: | ---: | ---: |
+| `stl_regfile` | 11,736 | 3,072 | 3,021 | 3,021 |
+| `stl_alu` | 2,228 | 60,732 | 57,602 | 57,602 |
+| `stl_muldiv` | 708 | 42,716 | 37,817 | 37,817 |
+| `stl_csr` | 8,056 | 25,653 | 25,502 | 25,502 |
+| `stl_trap` | 5,376 | 5,073 | 5,522 | 5,378 |
+| `stl_irq` | 2,304 | 4,074 | 3,919 | 3,919 |
+| `stl_loadstore` | 5,964 | 2,053 | 1,659 | 1,659 |
+| `stl_branch` | 2,408 | 564 | 537 | 537 |
+| `stl_decode` | 3,584 | 18,118 | 18,850 | 18,730 |
+| `stl_zc` | 7,272 | - | 22,753 | 22,753 |
+| `stl_pmp` | 12,800 | - | - | 152,959 |
+| the whole run | | 162,066 | 177,191 | 329,886 |
+
+The code is that in `maxperf-pmp`, with the vector tables and their alignment;
+in the other configurations a test differs by up to 336 bytes. The two with bit
+manipulation take as long as `maxperf-pmp`, to within 250 cycles.
 
 ## The check of the library
 
@@ -438,7 +460,7 @@ the opposite order, and around each call it
   write guard in [flow.md](flow.md#the-control-block)), which covers the
   stack;
 - compares afterwards: those registers, `sp`, the control and status
-  registers with `cpuctrlsts` and `mip` (and entry 0 of a PMP), the flow
+  registers with `cpuctrlsts` and `mip` (and all of a PMP), the flow
   counter, and the result, which has to be a pass whatever state the caller
   was in.
 

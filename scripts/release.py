@@ -144,7 +144,6 @@ the measured numbers; the failure rates and judgements are yours to fill in,
 see doc/fmeda.md of faultgrade,
 https://github.com/JingJerYen/faultgrade.
 doc/assumptions.md has what the library and the figures take for granted.
-Neither the library nor the reports have been assessed or certified by anybody.
 """)
     files = sorted(p for p in top.rglob("*") if p.is_file())
     (top / "SHA256SUMS").write_text(

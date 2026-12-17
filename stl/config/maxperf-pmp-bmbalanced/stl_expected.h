@@ -20,5 +20,6 @@
 #define STL_EXPECTED_BRANCH    0x53718372
 #define STL_EXPECTED_DECODE    0xd5efca67
 #define STL_EXPECTED_ZC        0x36374b01
+#define STL_EXPECTED_PMP       0xb79a5455
 
 #endif  // STL_EXPECTED_H_
