@@ -16,8 +16,8 @@
 //   1. ranges (TOR) that end or begin next to the address, one for every bit
 //      of it: the comparison is decided by that bit
 //   2. naturally aligned regions: those that differ from the address in one
-//      bit, those with all bits ones but one, which sets their size, and the
-//      largest and the two smallest
+//      bit, those with all bits ones but one, which sets their size, and, with
+//      the address in them, the largest, the two smallest and some in between
 //   3. every permission, in user mode, and in machine mode with the lock bit
 //   4. which of several entries that match decides
 // The addresses are those of words of the test itself. The accesses the PMP
@@ -380,6 +380,44 @@ stl_pmp_go:
   FOR_ENTRIES 0, 15, REGION_STEP \ask, \in, \out
 .endm
 
+// Each entry in turn is the only one that has the address in its region: the
+// largest there is, and then, unless ra is all ones, smaller ones. There is one
+// for every bit that is 1 in the address, the one whose size is set by that
+// bit, which then has to be left out of the comparison. The bits that are 0
+// differ from those of the largest region.
+//
+// How many bits are 1 depends on where the program is linked, and the signature
+// must not. So each of the smaller ones starts from the signature that the
+// largest one started from, has to end with the same, and what differs is
+// collected in `diff`. Uses a2, a6.
+.macro REGIONS_OF_EACH_SIZE ask, diff
+  addi a6, a0, 0
+  li   t1, -1
+  xori t2, t3, -1
+  andi t2, t2, -2
+  REGION_IN_EACH \ask, t1, t2
+  bnez ra, 3f
+  addi a2, a0, 0
+  li   \diff, 0
+  li   t0, 1
+1:
+  and  t1, t3, t0
+  beqz t1, 2f
+  addi t1, t0, -1
+  or   t1, t1, t3
+  xor  t1, t1, t0
+  addi a0, a6, 0
+  REGION_IN_EACH \ask, t1, t2
+  xor  a0, a0, a2
+  or   \diff, \diff, a0
+2:
+  slli t0, t0, 1
+  bnez t0, 1b
+  addi a0, a2, 0
+  SIG_ACC a0, \diff, a1
+3:
+.endm
+
 // ---------------------------------------------------------------------------
 // 3. Permissions
 // ---------------------------------------------------------------------------
@@ -467,8 +505,7 @@ stl_pmp_loads:
   andi t1, t3, -2
   xori t2, t1, -2
   REGION_IN_EACH LOAD, t1, t2
-  li   t1, -1
-  REGION_IN_EACH LOAD, t1, t2
+  REGIONS_OF_EACH_SIZE LOAD, t5
   SET_CFGS NA4|R
   WORDS_BESIDE LOAD_BESIDE
   REGION_IN_EACH LOAD, t3, t2
@@ -500,8 +537,7 @@ stl_pmp_fetches:
   andi t1, t3, -2
   xori t2, t1, -2
   REGION_IN_EACH FETCH, t1, t2
-  li   t1, -1
-  REGION_IN_EACH FETCH, t1, t2
+  REGIONS_OF_EACH_SIZE FETCH, a7
   SET_CFGS NA4|X
   WORDS_BESIDE FETCH_BESIDE NA4|X
   addi t2, t3, -1

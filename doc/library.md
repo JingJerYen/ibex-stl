@@ -437,12 +437,12 @@ Cycles on the testbench, on a fault-free core, with no bus waits:
 | `stl_branch` | 2,408 | 564 | 537 | 537 |
 | `stl_decode` | 3,584 | 18,118 | 18,850 | 18,730 |
 | `stl_zc` | 7,272 | - | 22,753 | 22,753 |
-| `stl_pmp` | 12,800 | - | - | 152,959 |
-| the whole run | | 162,066 | 177,191 | 329,886 |
+| `stl_pmp` | 13,312 | - | - | 159,181 |
+| the whole run | | 162,066 | 177,191 | 336,108 |
 
 The code is that in `maxperf-pmp`, with the vector tables and their alignment;
 in the other configurations a test differs by up to 336 bytes. The two with bit
-manipulation take as long as `maxperf-pmp`, to within 250 cycles.
+manipulation take as long as `maxperf-pmp`, to within 100 cycles.
 
 ## The check of the library
 

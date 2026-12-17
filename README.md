@@ -33,9 +33,9 @@ when the analysis proves that it has no effect; none is waived by hand. The
 | --- | --- | ---: | ---: | ---: | ---: |
 | `small` | RV32IMC | 42,486 | 184 | 200 | 162,066 |
 | `maxperf` | + Zcb, Zcmp, write-back stage, branch target ALU, single-cycle multiplier | 50,270 | 184 | 368 | 177,191 |
-| `maxperf-pmp` | + PMP, 16 entries | 63,070 | 192 | 500 | 329,886 |
-| `maxperf-pmp-bmbalanced` | + bit manipulation, balanced | 63,406 | 192 | 500 | 329,638 |
-| `maxperf-pmp-bmfull` | + bit manipulation, full | 63,406 | 192 | 500 | 329,638 |
+| `maxperf-pmp` | + PMP, 16 entries | 63,582 | 192 | 500 | 336,108 |
+| `maxperf-pmp-bmbalanced` | + bit manipulation, balanced | 63,918 | 192 | 500 | 336,029 |
+| `maxperf-pmp-bmfull` | + bit manipulation, full | 63,918 | 192 | 500 | 336,029 |
 
 Sizes in bytes, for the library alone. Cycles are for all tests on a fault-free
 core, with a memory that never waits. The tests use no stack. Figures per test
