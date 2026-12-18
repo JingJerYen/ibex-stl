@@ -51,7 +51,7 @@ GOLDEN_SIM := $(OUT)/sim/golden/Vfaultgrade
 
 .PHONY: sim
 sim:
-	$(FG) build --golden
+	$(FG) rtl build --golden
 
 # Which tools the flow would use here, and whether they will do.
 .PHONY: check-tools
@@ -177,27 +177,27 @@ golden:
 
 # The fault-injection flow; see doc/flow.md. `make sims BUILD_FLAGS="-j 12"`
 # builds 12 simulators at once, `make campaign RUN_FLAGS="-j 48"` runs 48. With
-# "--chunk c36" in both, a campaign is a quick look at one of them.
+# "--group c36" in both, a campaign is a quick look at one of them.
 CAMPAIGN ?= stl
 
 .PHONY: faults waive sims campaign report
 faults:
-	$(FG) faults
+	$(FG) rtl faults
 
 # Needs Yosys with the slang frontend and yices-sat, which is looked for next to
 # Yosys (OSS CAD Suite). Set YOSYS in local.mk if it is not on the PATH.
 waive:
-	$(FG) waive
+	$(FG) rtl waive
 
 sims:
-	$(FG) build $(BUILD_FLAGS)
+	$(FG) rtl build $(BUILD_FLAGS)
 
 campaign:
-	$(FG) run $(OUT)/sw/$(CAMPAIGN)/$(CAMPAIGN).vmem --name $(CAMPAIGN) $(RUN_FLAGS)
+	$(FG) rtl campaign $(OUT)/sw/$(CAMPAIGN)/$(CAMPAIGN).vmem --name $(CAMPAIGN) $(RUN_FLAGS)
 
 # One row per fault as well: make report REPORT_FLAGS="--csv faults.csv"
 report:
-	$(FG_RESULTS) report --name $(CAMPAIGN) $(REPORT_FLAGS)
+	$(FG_RESULTS) rtl report --name $(CAMPAIGN) $(REPORT_FLAGS)
 
 # The same campaign on a gate netlist of the core; see doc/gate.md. Everything
 # it makes is under $(OUT)/gate. `make gate-netlist` needs Yosys, like waive.
@@ -212,7 +212,7 @@ gate-sims:
 	$(FG) gate build $(BUILD_FLAGS)
 
 gate-campaign:
-	$(FG) gate run $(OUT)/sw/$(CAMPAIGN)/$(CAMPAIGN).vmem --name $(CAMPAIGN) $(RUN_FLAGS)
+	$(FG) gate campaign $(OUT)/sw/$(CAMPAIGN)/$(CAMPAIGN).vmem --name $(CAMPAIGN) $(RUN_FLAGS)
 
 # One row per instance as well: make gate-report REPORT_FLAGS="--blocks-csv blocks.csv"
 gate-report:

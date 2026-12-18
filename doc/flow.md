@@ -13,13 +13,13 @@ gate level are in [gate.md](gate.md).
 
 | `make` | runs | makes |
 | --- | --- | --- |
-| `sim` | `faultgrade build --golden` | the fault-free simulator, `sim/golden/Vfaultgrade` |
-| `faults` | `faultgrade faults` | the fault list, `faults/` |
-| `waive` | `faultgrade waive` | the faults without effect, `faults/waive.csv` |
-| `sims` | `faultgrade build` | all simulators, `sim/` |
+| `sim` | `faultgrade rtl build --golden` | the fault-free simulator, `sim/golden/Vfaultgrade` |
+| `faults` | `faultgrade rtl faults` | the fault list, `faults/` |
+| `waive` | `faultgrade rtl waive` | the faults without effect, `faults/waive.csv` |
+| `sims` | `faultgrade rtl build` | all simulators, `sim/` |
 | `golden` | | the library, run fault-free: `sw/`, `lib/` |
-| `campaign` | `faultgrade run` | `campaign/stl/results.db` |
-| `report` | `faultgrade report` | the tables |
+| `campaign` | `faultgrade rtl campaign` | `campaign/stl/results.db` |
+| `report` | `faultgrade rtl report` | the tables |
 | `gate-netlist`, `gate-faults`, `gate-sims`, `gate-campaign`, `gate-report`, `fmeda` | `faultgrade gate ...` | the same on the netlist, in `gate/` |
 
 Everything goes to the build directory. `faultgrade.toml` is the project's
@@ -29,7 +29,7 @@ core as macros, `IBEX_ROOT`, and the tools of `local.mk`. `BUILD_FLAGS`,
 
 ```sh
 make sims BUILD_FLAGS="-j 12"
-make campaign RUN_FLAGS="-j 48 --chunk c36"     # one chunk, for a quick look
+make campaign RUN_FLAGS="-j 48 --group c36"     # one group, for a quick look
 make report REPORT_FLAGS="--csv faults.csv"     # one row per fault as well
 ```
 

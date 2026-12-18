@@ -27,7 +27,7 @@ exclude = ["*.unused_*", "*unused_*"]
 
 # Simulation slows down with the number of forceable signals, so they are
 # spread over several simulators. This is the number of signals each one gets.
-chunk_signals = 50
+group_signals = 50
 
 # The unit a fault is reported under: the first prefix that matches wins.
 [[faults.unit]]
@@ -77,7 +77,7 @@ prefix = ["u_core.u_top."]
 # The gate-level flow spreads the pins of the netlist over
 # several simulators too. This is the number of pins each one can stick. A
 # simulator gets slower with it, but far less than with forceable signals.
-chunk_sites = 512
+group_sites = 512
 
 # The parts of the core the FMEDA workbook has a row for. An
 # instance of the netlist belongs to the first part with a prefix that matches.

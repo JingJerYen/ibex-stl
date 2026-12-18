@@ -110,7 +110,7 @@ def main() -> int:
             sys.exit(f"error: the {what} failed:\n{run.stdout}{run.stderr}")
         return run.stdout
 
-    for level, gate, more in (("rtl", [], []),
+    for level, gate, more in (("rtl", ["rtl"], []),
                               ("gate", ["gate"],
                                ["--blocks-csv", reports / "gate-instances.csv"])):
         faults = reports / f"{level}-faults.csv"

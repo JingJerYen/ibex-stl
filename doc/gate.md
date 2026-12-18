@@ -28,9 +28,9 @@ Yosys maps `tb/stl_core.sv` to its own generic gates.
 ## What it gives today
 
 With Yosys 0.68 the core is 16,977 cells, 1,991 flops and one latch among
-them, with 56,620 pins: 113,240 faults in 111 chunks. Synthesis takes ten
+them, with 56,620 pins: 113,240 faults in 111 groups. Synthesis takes ten
 seconds, the simulators four to seven minutes, and the campaign about 25
-minutes on a machine with 48 cores. The simulators take 1 GB, the chunks'
+minutes on a machine with 48 cores. The simulators take 1 GB, the groups'
 netlists 230 MB.
 
 For the library as it is (162,066 cycles):
