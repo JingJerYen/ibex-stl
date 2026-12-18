@@ -19,7 +19,7 @@
 #CROSS      ?= riscv64-unknown-elf-
 #PYTHON     ?= python3
 
-# Only for `make waive` and the gate-level flow. With the OSS CAD Suite, the
+# Only for the waive analysis of `make rtl` and for `make gate`. With the OSS CAD Suite, the
 # path of its Yosys is enough: the solver is looked for next to it. Better not
 # to put the suite's bin directory on the PATH, it has a Verilator of its own.
 # The defaults are `yosys` and the solver below.

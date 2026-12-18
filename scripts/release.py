@@ -105,22 +105,21 @@ def main() -> int:
         run = subprocess.run([str(c) for c in cmd], cwd=REPO, capture_output=True, text=True,
                              env={"PYTHONPATH": str(tool), "PATH": "/usr/bin:/bin",
                                   "IBEX_ROOT": str(args.ibex_root), "CONFIG": args.core_config,
+                                  "STL_PROGRAM": str(build / "sw/stl/stl.vmem"),
                                   "SOURCE_DATE_EPOCH": str(when)})
         if run.returncode:
             sys.exit(f"error: the {what} failed:\n{run.stdout}{run.stderr}")
         return run.stdout
 
-    for level, gate, more in (("rtl", ["rtl"], []),
-                              ("gate", ["gate"],
-                               ["--blocks-csv", reports / "gate-instances.csv"])):
+    for level, more in (("rtl", []), ("gate", ["--blocks-csv", reports / "gate-instances.csv"])):
         faults = reports / f"{level}-faults.csv"
-        printed = flow(f"{level} report", *gate, "report", "--name", "stl", "--csv", faults, *more)
+        printed = flow(f"{level} report", level, "report", "--csv", faults, *more)
         # The last lines say where the CSV files went, on this machine.
         text = "".join(line for line in printed.splitlines(True)
                        if str(args.campaigns) not in line and str(args.build) not in line)
         (reports / f"{level}-coverage.txt").write_text(text)
         gz(faults)
-    flow("FMEDA workbook", "gate", "fmeda", "--name", "stl", "--out", reports)
+    flow("FMEDA workbook", "gate", "fmeda", "--out", reports)
 
     log = (campaigns / "gate/netlist/yosys.log").read_text(errors="replace")
     yosys = re.search(r"Yosys (\d\S*)", log)

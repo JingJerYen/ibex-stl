@@ -7,9 +7,8 @@ its limits are, is in the documentation of
 which runs it. This page has what is particular to Ibex, and the results.
 
 ```sh
-make gate-netlist gate-faults gate-sims
-make sim golden                             # if they are not built yet
-make gate-campaign gate-report
+make gate                  # every step, and the FMEDA workbook
+make fg CMD="gate report"  # the full report
 ```
 
 ## The netlist

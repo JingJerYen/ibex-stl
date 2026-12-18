@@ -193,6 +193,8 @@ function = "glue between the blocks, clock gate"
 prefix = ["u_core."]
 
 [campaign]
+# The library's test program, sw/stl; the Makefile builds it and sets this.
+programs = ["${STL_PROGRAM}"]
 # A faulty run is stopped as hung after this many times the fault-free length.
 hang_factor = 2.0
 # Wall-clock limit for one run, in seconds.

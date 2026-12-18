@@ -11,26 +11,28 @@ This page is about what is particular to Ibex: the testbench, the programs, and
 what the analysis of faults without effect finds in this core. The figures at
 gate level are in [gate.md](gate.md).
 
-| `make` | runs | makes |
-| --- | --- | --- |
-| `sim` | `faultgrade rtl build --golden` | the fault-free simulator, `sim/golden/Vfaultgrade` |
-| `faults` | `faultgrade rtl faults` | the fault list, `faults/` |
-| `waive` | `faultgrade rtl waive` | the faults without effect, `faults/waive.csv` |
-| `sims` | `faultgrade rtl build` | all simulators, `sim/` |
-| `golden` | | the library, run fault-free: `sw/`, `lib/` |
-| `campaign` | `faultgrade rtl campaign` | `campaign/stl/results.db` |
-| `report` | `faultgrade rtl report` | the tables |
-| `gate-netlist`, `gate-faults`, `gate-sims`, `gate-campaign`, `gate-report`, `fmeda` | `faultgrade gate ...` | the same on the netlist, in `gate/` |
+```sh
+make rtl                # every step of the RTL flow, and the coverage
+make report             # the full report
+make gate               # every step of the gate-level flow, and the FMEDA workbook
+make fg CMD="..."       # any other command of faultgrade
+```
 
-Everything goes to the build directory. `faultgrade.toml` is the project's
-configuration. The Makefile adds what is not in it: the configuration of the
-core as macros, `IBEX_ROOT`, and the tools of `local.mk`. `BUILD_FLAGS`,
-`RUN_FLAGS` and `REPORT_FLAGS` hand options on:
+`make rtl` and `make gate` build the library's test program, `sw/stl`, and
+hand it to `faultgrade rtl` and `faultgrade gate`, which do each step only if
+its result is not current. Everything goes to the build directory, with what
+was on the screen in `faultgrade.log`. `faultgrade.toml` is the project's
+configuration; the Makefile adds what it cannot know: the configuration of the
+core as macros, the build directory, `IBEX_ROOT`, the program, and the tools of
+`local.mk`. `FLAGS` hands options on to `rtl`, `gate` and `report`, and `fg`
+takes a whole command:
 
 ```sh
-make sims BUILD_FLAGS="-j 12"
-make campaign RUN_FLAGS="-j 48 --group c36"     # one group, for a quick look
-make report REPORT_FLAGS="--csv faults.csv"     # one row per fault as well
+make rtl FLAGS="-j 48"                                  # 48 simulations at once
+make report FLAGS="--csv faults.csv"                    # one row per fault as well
+make fg CMD="rtl campaign --group c36 --limit 100"      # a quick look at one group
+make fg CMD="gate report"
+make fg CMD=status                                      # how far each flow has got
 ```
 
 ## The testbench
@@ -131,7 +133,8 @@ spread over 38 simulators.
 
 ## Faults without effect
 
-`make waive` takes `tb/stl_core.sv` for the whole world the core lives in. In
+The waive analysis (`make fg CMD="rtl waive"`, and a step of `make rtl` when
+Yosys is there) takes `tb/stl_core.sv` for the whole world the core lives in. In
 `small` it finds 13,159 of the 51,224 faults to have no effect, many of them in
 the logic of features this configuration switches off.
 

@@ -95,19 +95,16 @@ Paths and tools are set in `local.mk`, see
 [local.mk.example](local.mk.example). Output goes to `../ibex-build`.
 
 ```sh
-# the library on a fault-free core
-make sim golden
-
-# RTL campaign
-make faults waive sims campaign report
-
-# gate-level campaign, after `make sim golden`
-make gate-netlist gate-faults gate-sims gate-campaign gate-report
-make fmeda
+make golden     # the library on a fault-free core
+make rtl        # the RTL campaign, and its coverage
+make report     # the full report
+make gate       # the gate-level campaign, and the FMEDA workbook
 ```
 
-Add `CONFIG=<name>` for a configuration other than `small`. An interrupted
-campaign continues where it stopped.
+Add `CONFIG=<name>` for a configuration other than `small`. `make rtl` and
+`make gate` do each step only if it has to be done, and an interrupted campaign
+continues where it stopped. `make fg CMD="..."` runs any other command of
+faultgrade, such as `make fg CMD="gate report"` or `make fg CMD=status`.
 
 ## Repository
 

@@ -41,12 +41,16 @@ CORE_FIELDS   = $(shell $(PYTHON) $(IBEX_ROOT)/util/ibex_config.py \
 CORE_DEFS     = $(patsubst --%,-D IBEX_CFG_%,$(or $(CORE_FIELDS),$(error \
                   cannot read the configuration '$(CONFIG)' from $(CORE_CONFIGS))))
 
-# FG is for the steps that read the sources of the core, FG_RESULTS for those
-# that do not.
-FG_RESULTS = PYTHONPATH=$(FG_PATH) $(PYTHON) -m faultgrade --build-dir $(OUT)
-FG         = $(FG_RESULTS) $(CORE_DEFS)
+# faultgrade, with what faultgrade.toml cannot know: the configuration of the
+# core as macros, and the build directory. The program of the campaigns is the
+# library's test program; faultgrade.toml lists it as ${STL_PROGRAM}.
+FG          = PYTHONPATH=$(FG_PATH) $(PYTHON) -m faultgrade --build-dir $(OUT) $(CORE_DEFS)
+STL_PROGRAM := $(OUT)/sw/stl/stl.vmem
+export STL_PROGRAM
 
-# The simulator without a fault: $(GOLDEN_SIM) +program=<.vmem file>
+# The simulator without a fault: $(GOLDEN_SIM) +program=<.vmem file>. golden
+# and expected build it first; faultgrade builds it again only if it is not
+# current.
 GOLDEN_SIM := $(OUT)/sim/golden/Vfaultgrade
 
 .PHONY: sim
@@ -135,7 +139,7 @@ GEN_EXPECTED  = $(PYTHON) scripts/gen_expected.py --sim $(GOLDEN_SIM) \
                 --vmem $(EXPECTED_DIR)/stl.vmem --ids stl/include/stl.h
 
 .PHONY: expected check-expected golden
-expected check-expected:
+expected check-expected: sim
 	$(MAKE) sw PROG=stl SW_DIR=$(EXPECTED_DIR) EXTRA_CFLAGS=-DSTL_GENERATE_EXPECTED
 	$(GEN_EXPECTED) $(if $(filter check-expected,$@),--check) $(STL_CONFIG)/stl_expected.h
 
@@ -148,12 +152,12 @@ BUS_WAIT_SEEDS ?= 1 9 31337
 # and has to pass with the same expected values.
 ALTERNATE_LD := sw/stl_check/alternate_layout.ld
 
-golden:
+golden: sim
 	$(MAKE) sw PROG=stl
-	$(GOLDEN_SIM) +program=$(OUT)/sw/stl/stl.vmem --quiet | tee $(OUT)/sw/stl/golden.log
+	$(GOLDEN_SIM) +program=$(STL_PROGRAM) --quiet | tee $(OUT)/sw/stl/golden.log
 	@grep -q 'FG END .*result=PASS' $(OUT)/sw/stl/golden.log
 	@for seed in $(BUS_WAIT_SEEDS); do \
-	  $(GOLDEN_SIM) +program=$(OUT)/sw/stl/stl.vmem +bus_wait=$$seed --quiet \
+	  $(GOLDEN_SIM) +program=$(STL_PROGRAM) +bus_wait=$$seed --quiet \
 	    | grep 'FG END' | tee $(OUT)/sw/stl/golden.wait.log; \
 	  grep -q 'FG END .*result=PASS' $(OUT)/sw/stl/golden.wait.log || exit 1; \
 	done
@@ -175,53 +179,32 @@ golden:
 	  ! grep -q 'STL GUARD' $(OUT)/sw/stl_check/check.log || exit 1; \
 	done
 
-# The fault-injection flow; see doc/flow.md. `make sims BUILD_FLAGS="-j 12"`
-# builds 12 simulators at once, `make campaign RUN_FLAGS="-j 48"` runs 48. With
-# "--group c36" in both, a campaign is a quick look at one of them.
-CAMPAIGN ?= stl
+# The fault campaigns; see doc/flow.md and doc/gate.md. faultgrade does each
+# step only if its result is not current, and writes faultgrade.log in $(OUT).
+#
+#   make rtl              every step of the RTL flow, and the coverage
+#   make gate             every step of the gate-level flow, and the FMEDA workbook
+#   make report           the full report of the RTL campaign
+#   make fg CMD="..."     any other faultgrade command, such as
+#                         make fg CMD="gate report"
+#                         make fg CMD="rtl campaign --group c36 --limit 100"
+#                         make fg CMD=status
+#
+# FLAGS go to rtl, gate and report: make rtl FLAGS="-j 48". The waive analysis
+# of rtl and the whole of gate need Yosys; see local.mk.example.
+.PHONY: rtl gate report fg
+# gate compares the netlist with the RTL on the program, with the RTL's
+# fault-free simulator.
+gate: sim
+rtl gate:
+	$(MAKE) sw PROG=stl
+	$(FG) $@ $(FLAGS)
 
-.PHONY: faults waive sims campaign report
-faults:
-	$(FG) rtl faults
-
-# Needs Yosys with the slang frontend and yices-sat, which is looked for next to
-# Yosys (OSS CAD Suite). Set YOSYS in local.mk if it is not on the PATH.
-waive:
-	$(FG) rtl waive
-
-sims:
-	$(FG) rtl build $(BUILD_FLAGS)
-
-campaign:
-	$(FG) rtl campaign $(OUT)/sw/$(CAMPAIGN)/$(CAMPAIGN).vmem --name $(CAMPAIGN) $(RUN_FLAGS)
-
-# One row per fault as well: make report REPORT_FLAGS="--csv faults.csv"
 report:
-	$(FG_RESULTS) rtl report --name $(CAMPAIGN) $(REPORT_FLAGS)
+	$(FG) rtl report $(FLAGS)
 
-# The same campaign on a gate netlist of the core; see doc/gate.md. Everything
-# it makes is under $(OUT)/gate. `make gate-netlist` needs Yosys, like waive.
-.PHONY: gate-netlist gate-faults gate-sims gate-campaign gate-report fmeda
-gate-netlist:
-	$(FG) gate netlist
-
-gate-faults:
-	$(FG) gate faults
-
-gate-sims:
-	$(FG) gate build $(BUILD_FLAGS)
-
-gate-campaign:
-	$(FG) gate campaign $(OUT)/sw/$(CAMPAIGN)/$(CAMPAIGN).vmem --name $(CAMPAIGN) $(RUN_FLAGS)
-
-# One row per instance as well: make gate-report REPORT_FLAGS="--blocks-csv blocks.csv"
-gate-report:
-	$(FG_RESULTS) gate report --name $(CAMPAIGN) $(REPORT_FLAGS)
-
-# A workbook to support a failure-mode analysis (faultgrade/doc/fmeda.md), and its measured
-# rows as CSV: $(OUT)/gate/fmeda/$(CAMPAIGN)-fmeda.xlsx and .csv. Needs openpyxl.
-fmeda:
-	$(FG_RESULTS) gate fmeda --name $(CAMPAIGN)
+fg:
+	$(FG) $(CMD)
 
 # Pack a release: make release VERSION=v0.1.0. It packs what is there and runs
 # no campaign; CAMPAIGNS is the build directory that has the two of them.
