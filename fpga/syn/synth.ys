@@ -1,0 +1,32 @@
+# Copyright ibex-stl contributors.
+# Licensed under the Apache License, Version 2.0, see LICENSE for details.
+# SPDX-License-Identifier: Apache-2.0
+
+# Synthesis for the open-source flow. `make bit` runs this in the build
+# directory, where it has written sources.f and put the program.
+
+plugin -i slang
+read_slang -f sources.f --top stl_fpga_cmod_a7 -Wnone --ignore-timing --ignore-assertions
+
+# No DSP blocks: the three 17-bit multipliers of the core become LUTs, which
+# there are plenty of. No shift registers either; the design has none.
+synth_xilinx -family xc7 -top stl_fpga_cmod_a7 -flatten -abc9 -nodsp -nosrl
+
+# The core gates its own clock, with a clock buffer that has an enable. Yosys
+# has put that buffer behind the one it gave the clock pin, so the gated clock
+# arrives a buffer later than the other, and flops on the two clocks talk to
+# each other. Connect it to the pin instead, next to the first buffer: the two
+# clocks then take the same way.
+select -assert-count 1 t:BUFG
+select -assert-count 1 t:BUFGCE
+select -set clk_pad t:BUFG %ci:+BUFG[I] t:BUFG %d
+select -assert-count 1 @clk_pad
+rename -enumerate -pattern stl_clk_pad_% @clk_pad
+connect -port u_soc.u_core.u_top.core_clock_gate_i.gen_gate.gen_bufgce.u_bufgce I stl_clk_pad_0
+select -clear
+opt_clean
+check -assert
+
+tee -q -o stat.txt stat
+write_json top.json
+write_verilog -noattr top_syn.v

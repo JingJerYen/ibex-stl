@@ -10,7 +10,7 @@
 
 # 12 MHz oscillator
 set_property -dict { PACKAGE_PIN L17 IOSTANDARD LVCMOS33 } [get_ports { sysclk }]
-create_clock -period 83.33 -name sysclk [get_ports { sysclk }]
+create_clock -period 83.33 [get_ports { sysclk }]
 
 # LEDs
 set_property -dict { PACKAGE_PIN A17 IOSTANDARD LVCMOS33 } [get_ports { led[0] }]

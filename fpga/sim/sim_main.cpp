@@ -19,6 +19,10 @@
 // is in reset. So the simulation starts with the reset counter of the board
 // at its end, which is no reset, and puts it back to 0 before the first
 // clock edge: that is the edge.
+//
+// With STL_FPGA_NETLIST defined this simulates the netlist of the open-source
+// flow instead (sim/xilinx_cells.v), and that is not done: the flops of the
+// netlist start with the values they have on the board.
 
 #include <cstdio>
 #include <cstdlib>
@@ -26,7 +30,9 @@
 #include <string>
 
 #include "Vstl_fpga_cmod_a7.h"
+#ifndef STL_FPGA_NETLIST
 #include "Vstl_fpga_cmod_a7___024root.h"
+#endif
 #include "verilated.h"
 
 namespace {
@@ -97,10 +103,12 @@ struct Board {
     top->btn = 0;
     top->sysclk = 0;
     top->eval();  // the initial values
+#ifndef STL_FPGA_NETLIST
     top->rootp->stl_fpga_cmod_a7__DOT__reset_cnt_q = ~0u;
     top->eval();
     top->rootp->stl_fpga_cmod_a7__DOT__reset_cnt_q = 0;
     top->eval();
+#endif
   }
 
   void press_reset() {

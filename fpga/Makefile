@@ -8,6 +8,11 @@
 #   make sw        the program, as the initial contents of the block RAM
 #   make sim       simulate the board with Verilator; the text its UART sends
 #                  must be that of expected_uart.txt
+#   make package   everything Vivado needs to build the bitstream, for a
+#                  machine that has neither this repository nor Ibex
+#   make bit       the bitstream, with the open-source flow: Yosys,
+#                  nextpnr and Project X-Ray
+#   make sim-netlist  simulate the netlist of that flow, like make sim
 #
 # The paths and tools are those of the Makefile one level up, and local.mk
 # there is read here too.
@@ -92,6 +97,82 @@ sim: $(VMEM) $(SIM)
 expected-uart: $(VMEM) $(SIM)
 	cd $(OUT) && $(SIM) uart.txt > sim.log
 	cp $(OUT)/uart.txt expected_uart.txt
+
+# ----------------------------------------------------------------------
+# For Vivado
+#
+# $(OUT)/package holds all it needs; there: vivado -mode batch -source build.tcl
+# ----------------------------------------------------------------------
+.PHONY: package
+package: $(VMEM) $(SIM) sim
+	$(PYTHON) scripts/package.py $(OUT)/package --ibex-root $(IBEX_ROOT) \
+	  --deps $(SIM_DIR)/V$(TOP)__ver.d $(patsubst -D%,--define %,$(CORE_DEFS)) \
+	  --file $(VMEM) --file expected_uart.txt --file README.md --file README.zh-TW.md
+
+# ----------------------------------------------------------------------
+# The bitstream, with the open-source flow
+#
+# Yosys with the slang frontend, nextpnr with the xilinx architecture, and
+# Project X-Ray's tools and database. README.md says where they come from.
+# ----------------------------------------------------------------------
+YOSYS         ?= yosys
+NEXTPNR       ?= nextpnr-himbaechel
+FASM2FRAMES   ?= fasm2frames
+XC7FRAMES2BIT ?= xc7frames2bit
+# CHIPDB: nextpnr's database of the die. PRJXRAY_DB: X-Ray's of the family.
+PART          ?= xc7a35tcpg236-1
+
+SYN_DIR := $(OUT)/syn
+BIT     := $(OUT)/$(TOP).bit
+
+# Yosys's slang frontend takes a declaration with an initialiser as a one-off
+# initial value and rejects one that reads nets; ../faultgrade.toml has the
+# same rewrite. The clock gate is lowRISC's for Xilinx parts; a file named
+# here goes before one of the same module that rtl.f would find.
+$(SYN_DIR)/top.json: $(RTL) $(VMEM) ../rtl.f syn/synth.ys syn/xilinx_stubs.sv
+	@mkdir -p $(SYN_DIR)
+	sed 's/logic unused_scramble_inputs = /logic unused_scramble_inputs; assign unused_scramble_inputs = /' \
+	  $(IBEX_ROOT)/rtl/ibex_top.sv > $(SYN_DIR)/ibex_top.sv
+	@{ echo "-f $(abspath ../rtl.f)"; echo "-DSYNTHESIS $(CORE_DEFS)"; \
+	   echo "$(abspath syn/xilinx_stubs.sv)"; echo "$(SYN_DIR)/ibex_top.sv"; \
+	   echo "$(IBEX_ROOT)/vendor/lowrisc_ip/ip/prim_xilinx/rtl/prim_clock_gating.sv"; \
+	   for f in $(abspath $(RTL)); do echo "$$f"; done; } > $(SYN_DIR)/sources.f
+	cp $(VMEM) $(SYN_DIR)/
+	cd $(SYN_DIR) && $(YOSYS) -q -l yosys.log -s $(abspath syn/synth.ys)
+	@sed -n '/cells$$/,$$p' $(SYN_DIR)/stat.txt
+
+$(SYN_DIR)/top.fasm: $(SYN_DIR)/top.json cmod_a7.xdc
+	cd $(SYN_DIR) && $(NEXTPNR) --device $(PART) --chipdb $(or $(CHIPDB),$(error \
+	  set CHIPDB to nextpnr's database of the die)) --json top.json \
+	  -o xdc=$(abspath cmod_a7.xdc) -o fasm=top.fasm -o hold-fix=8 --freq 12 -q -l nextpnr.log
+	@grep -E 'Max frequency|hold' $(SYN_DIR)/nextpnr.log | tail -6
+
+# From inside the directory: the name of the frames file is written into the
+# bitstream, and the path of this machine should not be.
+$(BIT): $(SYN_DIR)/top.fasm
+	$(FASM2FRAMES) --part $(PART) --db-root $(or $(PRJXRAY_DB),$(error \
+	  set PRJXRAY_DB to Project X-Ray's database of the family)) $< > $(SYN_DIR)/$(TOP).frames
+	cd $(SYN_DIR) && $(XC7FRAMES2BIT) --part_file $(PRJXRAY_DB)/$(PART)/part.yaml \
+	  --part_name $(PART) --frm_file $(TOP).frames --output_file $@
+
+.PHONY: bit
+bit: $(BIT)
+
+# The netlist that Yosys wrote for that flow, simulated like the RTL: the
+# same pins, the same text. sim/xilinx_cells.v says what the cells do. A flop
+# with a reset has no initial value in the netlist and gets the cell's own.
+NET_DIR := $(OUT)/sim_netlist
+
+.PHONY: sim-netlist
+sim-netlist: $(SYN_DIR)/top.json
+	@mkdir -p $(NET_DIR)
+	sed "s/\.INIT(1'hx)/.INIT()/" $(SYN_DIR)/top_syn.v > $(NET_DIR)/top_syn.v
+	$(VERILATOR) --cc --exe --build -j 4 -O3 --x-assign 0 --x-initial 0 -Wno-fatal \
+	  -CFLAGS -DSTL_FPGA_NETLIST sim/xilinx_cells.v $(NET_DIR)/top_syn.v \
+	  $(abspath sim/sim_main.cpp) --top-module $(TOP) --Mdir $(NET_DIR)/obj \
+	  > $(NET_DIR)/verilator.log 2>&1 || { tail -30 $(NET_DIR)/verilator.log; exit 1; }
+	cd $(NET_DIR) && obj/V$(TOP) uart.txt > sim.log
+	diff expected_uart.txt $(NET_DIR)/uart.txt
 
 .PHONY: FORCE
 FORCE:
