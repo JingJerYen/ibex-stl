@@ -23,9 +23,9 @@ hand it to `faultgrade rtl` and `faultgrade gate`, which do each step only if
 its result is not current. Everything goes to the build directory, with what
 was on the screen in `faultgrade.log`. `faultgrade.toml` is the project's
 configuration; the Makefile adds what it cannot know: the configuration of the
-core as macros, the build directory, `IBEX_ROOT`, the program, and the tools of
-`local.mk`. `FLAGS` hands options on to `rtl`, `gate` and `report`, and `fg`
-takes a whole command:
+core as macros, the build directory, `IBEX_ROOT`, the program, the names of the
+library's parts for the reports, and the tools of `local.mk`. `FLAGS` hands
+options on to `rtl`, `gate` and `report`, and `fg` takes a whole command:
 
 ```sh
 make rtl FLAGS="-j 48"                                  # 48 simulations at once

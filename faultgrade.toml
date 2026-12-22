@@ -195,6 +195,8 @@ prefix = ["u_core."]
 [campaign]
 # The library's test program, sw/stl; the Makefile builds it and sets this.
 programs = ["${STL_PROGRAM}"]
+# What the numbers of its tests stand for; the same.
+tests = "${STL_TESTS}"
 # A faulty run is stopped as hung after this many times the fault-free length.
 hang_factor = 2.0
 # Wall-clock limit for one run, in seconds.

@@ -43,10 +43,13 @@ CORE_DEFS     = $(patsubst --%,-D IBEX_CFG_%,$(or $(CORE_FIELDS),$(error \
 
 # faultgrade, with what faultgrade.toml cannot know: the configuration of the
 # core as macros, and the build directory. The program of the campaigns is the
-# library's test program; faultgrade.toml lists it as ${STL_PROGRAM}.
+# library's test program; faultgrade.toml lists it as ${STL_PROGRAM}, and as
+# ${STL_TESTS} the file that has the names of its tests, for the reports.
 FG          = PYTHONPATH=$(FG_PATH) $(PYTHON) -m faultgrade --build-dir $(OUT) $(CORE_DEFS)
 STL_PROGRAM := $(OUT)/sw/stl/stl.vmem
 export STL_PROGRAM
+STL_TESTS   := $(OUT)/sw/stl/tests.csv
+export STL_TESTS
 
 # The simulator without a fault: $(GOLDEN_SIM) +program=<.vmem file>. golden
 # and expected build it first; faultgrade builds it again only if it is not
@@ -152,6 +155,10 @@ expected check-expected: sim
 	$(MAKE) sw PROG=stl SW_DIR=$(EXPECTED_DIR) EXTRA_CFLAGS=-DSTL_GENERATE_EXPECTED
 	$(GEN_EXPECTED) $(if $(filter check-expected,$@),--check) $(STL_CONFIG)/stl_expected.h
 
+$(STL_TESTS): FORCE
+	@mkdir -p $(@D)
+	@$(PYTHON) scripts/test_names.py --cc $(CROSS)gcc $(STL_INCS) $@
+
 # Seeds for the wait cycles of the testbench's bus (+bus_wait). A signature
 # must not depend on how long the bus takes.
 BUS_WAIT_SEEDS ?= 1 9 31337
@@ -216,6 +223,7 @@ cycles monitor-ids: sim
 # gate compares the netlist with the RTL on the program, with the RTL's
 # fault-free simulator.
 gate: sim
+rtl gate report fg: $(STL_TESTS)
 rtl gate:
 	$(MAKE) sw PROG=stl
 	$(FG) $@ $(FLAGS)
@@ -231,7 +239,7 @@ fg:
 CAMPAIGNS ?= $(BUILD)
 
 .PHONY: release
-release: golden check-expected
+release: golden check-expected $(STL_TESTS)
 	$(PYTHON) scripts/release.py $(VERSION) --build $(BUILD) --campaigns $(CAMPAIGNS) \
 	  --core-config $(CONFIG) --ibex-root $(IBEX_ROOT) --cross $(CROSS) \
 	  --faultgrade $(FG_PATH)

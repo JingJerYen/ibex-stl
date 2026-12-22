@@ -106,6 +106,7 @@ def main() -> int:
                              env={"PYTHONPATH": str(tool), "PATH": "/usr/bin:/bin",
                                   "IBEX_ROOT": str(args.ibex_root), "CONFIG": args.core_config,
                                   "STL_PROGRAM": str(build / "sw/stl/stl.vmem"),
+                                  "STL_TESTS": str(build / "sw/stl/tests.csv"),
                                   "SOURCE_DATE_EPOCH": str(when)})
         if run.returncode:
             sys.exit(f"error: the {what} failed:\n{run.stdout}{run.stderr}")
