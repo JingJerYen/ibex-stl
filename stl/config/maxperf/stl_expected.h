@@ -10,7 +10,7 @@
 #ifndef STL_EXPECTED_H_
 #define STL_EXPECTED_H_
 
-#define STL_EXPECTED_REGFILE_0    0x9fbcd8fc
+#define STL_EXPECTED_REGFILE_0    0xe744f3f3
 #define STL_EXPECTED_ALU_0        0xe69f1fb3
 #define STL_EXPECTED_ALU_1        0x37f01a20
 #define STL_EXPECTED_ALU_2        0x4a024cf7
