@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// Minimal core-level testbench for running a self-test library on Ibex.
+// Minimal core-level testbench for running a software test library on Ibex.
 //
 // It holds one Ibex core (see stl_core.sv), a RAM for instructions
 // and data, and a memory-mapped control block through which a program reports.
@@ -95,7 +95,7 @@ module stl_tb
   //
   // With +bus_wait=<seed> a request is kept waiting for its grant in a part
   // of the cycles, differently for each seed. Nothing a program computes may
-  // depend on that, and a self-test's signature least of all: it is how the
+  // depend on that, and a test's signature least of all: it is how the
   // library is checked against timing it was not written on.
   // ---------------------------------------------------------------------
   logic [31:0] mem [2**RamAddrW];

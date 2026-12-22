@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* Another layout of the testbench's RAM, for one check of the self-test
- * library: its signatures must not depend on where it is linked.
+/* Another layout of the testbench's RAM, for one check of the software
+ * test library: its signatures must not depend on where it is linked.
  *
  * sw/common/link.ld is the layout the programs have, and the one to look at
  * for what the library needs of a linker script. This one has the same

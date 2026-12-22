@@ -1,6 +1,7 @@
 # The library
 
-`stl/` holds the self-tests, and is all a system needs of this repository.
+`stl/` is the software test library (STL), and all a system needs of this
+repository.
 `stl.h` is the interface; everything a caller needs is in that one header.
 
 | file in `stl/` | holds |

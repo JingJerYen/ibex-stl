@@ -72,8 +72,8 @@ SW_DIR := $(OUT)/sw/$(PROG)
 SW_ELF := $(SW_DIR)/$(PROG).elf
 SW_SRCS := sw/common/crt0.S $(wildcard sw/$(PROG)/*.c sw/$(PROG)/*.S)
 
-# The self-test library, and the programs that are linked with it. STL_CONFIG
-# has what depends on the core's configuration and on the system.
+# The software test library, and the programs that are linked with it.
+# STL_CONFIG has what depends on the core's configuration and on the system.
 STL_CONFIG ?= stl/config/$(CONFIG)
 STL_SRCS   := $(wildcard stl/src/*.S)
 STL_INCS    = -Istl/include -I$(if $(wildcard $(STL_CONFIG)/stl_config.h),$(STL_CONFIG),$(error \
@@ -124,9 +124,9 @@ lib: $(LIB_OBJS)
 	$(CROSS)ar rcsD $(LIB_DIR)/libstl.a $(LIB_OBJS)
 	cp stl/include/stl.h $(STL_CONFIG)/stl_config.h $(STL_CONFIG)/stl_expected.h $(LIB_DIR)/include
 
-# The self-test library compares each test's signature with the value a
-# fault-free core produces. Those values are in stl_expected.h in STL_CONFIG,
-# which is kept in the repository, so building the library needs no simulator.
+# The library compares each test's signature with the value a fault-free core
+# produces. Those values are in stl_expected.h in STL_CONFIG, which is kept in
+# the repository, so building the library needs no simulator.
 #
 #   make expected        write that file again, after a test was changed
 #   make check-expected  fail if it is not what `make expected` would write

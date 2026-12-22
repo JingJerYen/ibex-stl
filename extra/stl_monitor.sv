@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// Result monitor for the self-test library.
+// Result monitor for the software test library.
 //
 // The core runs the tests and reports each result here; this block, not the
 // core, decides whether the run passed. A fault that breaks a test can also

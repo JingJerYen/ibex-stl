@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// Smoke test for the fault-injection flow. Not a self-test library: it only
+// Smoke test for the fault-injection flow. Not a software test library: it only
 // keeps the ALU, the multiplier/divider, the register file and the load/store
 // unit busy for about a million cycles and folds everything into one word.
 

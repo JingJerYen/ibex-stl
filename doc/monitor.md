@@ -1,8 +1,8 @@
 # The result monitor
 
-`extra/stl_monitor.sv` is a small block that judges the self-tests from outside
-the core. The core runs the tests and reports each result to it; the monitor,
-not the core, decides whether the run passed.
+`extra/stl_monitor.sv` is a small block that judges the tests of the library from
+outside the core. The core runs the tests and reports each result to it; the
+monitor, not the core, decides whether the run passed.
 
 The fault campaign does not use this block. It judges every run a second time
 with a model that needs no registers: see [In a campaign](#in-a-campaign).

@@ -21,7 +21,7 @@ SECTIONS {
     . = ALIGN(4);
     _bss_end = .;
   } > ram
-  /* The self-test library has two sections of its own.
+  /* The software test library has two sections of its own.
    *
    * .stl_data is all the memory its tests write to. It needs no initial
    * value and can be anywhere. The two symbols are for the check of the

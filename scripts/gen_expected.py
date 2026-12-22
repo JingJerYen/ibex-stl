@@ -2,7 +2,7 @@
 # Copyright ibex-stl contributors.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
-"""Write, or check, the expected signatures of the self-test library.
+"""Write, or check, the expected signatures of the software test library.
 
 The library is built with STL_GENERATE_EXPECTED, which makes every part return
 its signature as it is, and run once on a fault-free core. The values it

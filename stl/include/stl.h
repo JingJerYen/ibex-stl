@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// Self-test library for the Ibex core: the interface.
+// Software test library (STL) for the Ibex core: the interface.
 //
 // A test comes in parts, and every part is a function of its own: part 3 of
 // the CSR test is stl_csr_3(). It takes no arguments and returns STL_PASS, or

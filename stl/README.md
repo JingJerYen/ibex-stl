@@ -1,4 +1,4 @@
-# The self-test library
+# The software test library
 
 Everything a system needs of this repository is in this directory. No source
 file here includes one outside it.

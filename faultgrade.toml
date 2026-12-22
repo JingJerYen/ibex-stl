@@ -208,7 +208,7 @@ wall_timeout = 120
 monitor_window = [0.5, 1.5]
 
 [fmeda]
-title = "Ibex core with the ibex-stl self-test library"
+title = "Ibex core with the ibex-stl software test library"
 # Completes the question whether the faults without effect count as safe.
 safe_if = "the system keeps to doc/assumptions.md of ibex-stl: debug is off, and the inputs tied in tb/stl_core.sv do not change."
 not_covered = [

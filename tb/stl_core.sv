@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// The Ibex core as the self-test library assumes it is integrated.
+// The Ibex core as the software test library assumes it is integrated.
 //
 // This file is the statement of those assumptions, and it is read twice: by
 // the simulator, as part of the testbench, and by the fault analysis, which
