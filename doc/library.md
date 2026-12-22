@@ -33,21 +33,21 @@ test on the testbench, and is an example of a caller.
 
 A test comes in parts. Every part is a function of its own that takes no
 arguments and returns `STL_PASS` (0), or anything else if the core did not
-behave as a fault-free one: part 3 of the ALU test is `stl_alu_3()`. The parts
+behave as a fault-free one: part 3 of the CSR test is `stl_csr_3()`. The parts
 do not depend on one another, those of the same test included: call any of
 them, in any order, whenever there is time for it.
 
 ```c
 #include "stl.h"
 
-if (stl_run(stl_alu_3, STL_FLOW_STEP(STL_PART(ALU, 3))) != STL_PASS) {
+if (stl_run(stl_csr_3, STL_FLOW_STEP(STL_PART(CSR, 3))) != STL_PASS) {
   /* the core is faulty */
 }
 ```
 
 `stl_run()` turns interrupts off, calls the part, checks the flow counter, and
-puts the interrupt enable back. `STL_PART(ALU, 3)` is the number of the part:
-that of the test, `STL_ID_ALU`, in bits 15 to 8, and that of the part in bits 7
+puts the interrupt enable back. `STL_PART(CSR, 3)` is the number of the part:
+that of the test, `STL_ID_CSR`, in bits 15 to 8, and that of the part in bits 7
 to 0.
 
 A caller that wants all of them does not have to write them down.
@@ -146,8 +146,8 @@ linker script, `sw/stl_check/alternate_layout.ld`, that has the code, the data,
 pointer or the address of its data, fails there; in the place it was written
 for it passes, since the expected values were made in that place.
 
-What does change with the place is how long the tests take: 162,305 cycles
-or 165,375 for all of them, depending on which half of a word the code starts
+What does change with the place is how long the tests take: 82,582 cycles
+or 83,056 for all of them, depending on which half of a word the code starts
 in. And what a fault campaign finds: a fault in an address bit shows only
 where the address has the other value.
 
@@ -337,13 +337,16 @@ once through each read port. It is done in two halves, since a test cannot run
 without registers of its own: x16-x31 with x10-x15 as working registers, then
 x1-x15 with x28-x31.
 
-**`stl_alu`** takes operands from a table of corner values and walking ones
-and zeros and pairs each with several others. For every pair it does the
-additions, subtractions, logic operations, shifts and comparisons, in the
-register and the immediate forms, and folds each result in. The outcome of the
-six branch comparisons goes in as bits.
+**`stl_alu`** takes operands from a table of 78 corner values and walking ones
+and zeros. Twelve of them are the first operand: 0, 1, all ones, the two ends of
+the signed range and alternating patterns. Each is paired with eight others, a
+different set for each, so that every entry of the table is a second operand at
+least once. For every pair it does the additions, subtractions, logic
+operations, shifts and comparisons and folds each result in. The outcome of the
+six branch comparisons goes in as bits. The immediate forms follow in the last
+part, with a few operands each.
 
-The 16-bit forms of these instructions are in the last part: `c.addi`, `c.li`, `c.lui`,
+The 16-bit forms of these instructions are there too: `c.addi`, `c.li`, `c.lui`,
 `c.slli`, `c.srli`, `c.srai`, `c.andi`, `c.sub`, `c.xor`, `c.or`, `c.and`,
 `c.mv`, `c.add`, `c.addi4spn` and `c.addi16sp`. They are there for the decoder
 that expands a 16-bit instruction, not for the ALU, so each gets a few
@@ -354,11 +357,25 @@ logic that expands an instruction is inside a `case` statement of the RTL and
 has no signal of its own, so what these instructions detect shows in a
 gate-level campaign rather than in the one on the RTL.
 
-**`stl_muldiv`** runs the four multiplications over pairs from the same table.
-A division takes some forty cycles, so the four divisions get fewer pairs,
-picked for what the divider is made of: a walking one as dividend and as
-divisor, all-ones and alternating dividends, division by zero and the signed
-overflow.
+**`stl_muldiv`** runs the four multiplications over pairs from the same table,
+with 13 first operands and six others for each. A division takes some forty
+cycles, so the four divisions get fewer pairs, picked for what the divider is
+made of: all-ones and alternating dividends, long and short divisors, division
+by zero and the signed overflow.
+
+These two tests once had every entry of the table as first operand, and a
+walking one through the divider. That took about as long again as all of the
+library does now in `small`, for 0.1 to 0.2 points of coverage on the gate
+netlist:
+
+| | `small` | | `maxperf` | |
+| --- | ---: | ---: | ---: | ---: |
+| | cycles | DC | cycles | DC |
+| with all first operands | 162,305 | 94.26 % | 177,580 | 93.88 % |
+| as it is | 82,582 | 94.17 % | 104,689 | 93.70 % |
+
+Most of what is no longer detected is in the multiplier. The netlist is a generic
+one: where synthesis builds another multiplier, the difference may be another.
 
 **`stl_csr`** does four things. The registers that hold a constant in this
 configuration are read, the writable ones after an attempt to write them. The
@@ -494,12 +511,11 @@ Cycles on the testbench, on a fault-free core, with no bus waits:
 | parts | what | `small` | `maxperf` | `maxperf-pmp` | `-bmbalanced` | `-bmfull` |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `stl_regfile_0` | the whole register file | 3,082 | 3,029 | 3,029 | 3,029 | 3,029 |
-| `stl_alu_0` to `_12` | pairs of operands, a thirteenth of them each | 4,470 | 4,219 | 4,219 | 4,219 | 4,219 |
-| `stl_alu_13` | the forms with a constant, the 16-bit forms | 519 | 507 | 507 | 507 | 507 |
-| `stl_muldiv_0` to `_5` | multiplications | 3,667 | 2,863 | 2,863 | 2,863 | 2,863 |
-| `stl_muldiv_6` to `_8` | divisions | 3,712 | 3,653 | 3,653 | 3,653 | 3,653 |
-| `stl_muldiv_9` | divisions the standard defines by hand | 1,926 | 1,889 | 1,889 | 1,889 | 1,889 |
-| `stl_muldiv_10`, `_11` | a walking one through the divider | 4,284 | 4,257 | 4,257 | 4,257 | 4,257 |
+| `stl_alu_0`, `_1` | pairs of operands | 4,470 | 4,219 | 4,219 | 4,219 | 4,219 |
+| `stl_alu_2` | the forms with a constant, the 16-bit forms | 519 | 507 | 507 | 507 | 507 |
+| `stl_muldiv_0` | multiplications | 3,667 | 2,863 | 2,863 | 2,863 | 2,863 |
+| `stl_muldiv_1`, `_2` | divisions | 3,712 | 3,653 | 3,653 | 3,653 | 3,653 |
+| `stl_muldiv_3` | divisions the standard defines by hand | 1,926 | 1,889 | 1,889 | 1,889 | 1,889 |
 | `stl_csr_0` | registers that hold a constant | 3,906 | 3,894 | 3,894 | 3,894 | 3,894 |
 | `stl_csr_1` | registers that hold state | 2,716 | 2,700 | 2,700 | 2,700 | 2,700 |
 | `stl_csr_2` | `minstret` counts | 4,124 | 4,044 | 4,044 | 4,044 | 4,044 |
@@ -526,14 +542,14 @@ Cycles on the testbench, on a fault-free core, with no bus waits:
 | `stl_pmp_42` to `_45` | permissions and priority, fetches | - | - | 4,406 | 4,406 | 4,406 |
 | `stl_bitmanip_0` to `_3` | the operand table | - | - | - | 3,112 | 4,312 |
 | `stl_bitmanip_4`, `_5` | irregular pairs; the forms with a constant | - | - | - | 2,500 | 3,460 |
-| **number of parts** | | 45 | 53 | 99 | 105 | 105 |
-| **the whole run** | | 162,305 | 177,580 | 355,124 | 373,944 | 379,764 |
+| **number of parts** | | 26 | 34 | 80 | 86 | 86 |
+| **the whole run** | | 82,582 | 104,689 | 282,761 | 300,525 | 306,345 |
 
 The last two columns are `maxperf-pmp-bmbalanced` and `maxperf-pmp-bmfull`.
 Where a row has several parts, the number is that of the longest. It is the time
 between two reports in `sw/stl`, so it includes some ten cycles of the caller,
 and for `stl_regfile_0` the start-up code. `make cycles` prints the time of every
-part. Where the code starts in the other half of a word, `stl_alu_0` to `_12`
+part. Where the code starts in the other half of a word, `stl_alu_0` and `_1`
 take 4,706 cycles in `small`, and nothing else gets as long.
 
 The time of five parts depends on where the library is. `stl_pmp_6` and
@@ -544,11 +560,10 @@ bits above bit 16 are 1, `stl_pmp_29` takes longer.
 
 Dividing the tests costs time and code: a part has to begin and end, and one that
 takes over the trap vector or the PMP puts the application's values aside and
-back. Compared with one function per test it is 2 % more cycles without a PMP and
-7 % with one, and 8 % and 15 % more code.
+back.
 
-Code and constants, in bytes: `stl_regfile` 11,736, `stl_alu` 3,640, `stl_muldiv`
-2,168, `stl_csr` 8,684, `stl_trap` 5,376, `stl_irq` 2,304, `stl_loadstore` 5,964,
+Code and constants, in bytes: `stl_regfile` 11,736, `stl_alu` 2,716, `stl_muldiv`
+1,308, `stl_csr` 8,684, `stl_trap` 5,376, `stl_irq` 2,304, `stl_loadstore` 5,964,
 `stl_branch` 2,408, `stl_decode` 4,096, `stl_zc` 7,852, `stl_pmp` 19,456 and
 `stl_bitmanip` 3,128. That is in `maxperf-pmp`, for `stl_bitmanip` in
 `maxperf-pmp-bmfull`, before the linker makes some instructions shorter, and with

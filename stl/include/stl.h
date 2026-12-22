@@ -5,7 +5,7 @@
 // Self-test library for the Ibex core: the interface.
 //
 // A test comes in parts, and every part is a function of its own: part 3 of
-// the ALU test is stl_alu_3(). It takes no arguments and returns STL_PASS, or
+// the CSR test is stl_csr_3(). It takes no arguments and returns STL_PASS, or
 // anything else if the core did not behave as a fault-free one. No part
 // depends on another one: call any of them, in any order, whenever there is
 // time for it. No part takes more than 5000 cycles on the testbench, where
@@ -47,7 +47,7 @@
 
 #define STL_PASS 0
 
-// One number per test, and from it one per part: STL_PART(ALU, 3).
+// One number per test, and from it one per part: STL_PART(CSR, 3).
 #define STL_ID_REGFILE 1
 #define STL_ID_ALU 2
 #define STL_ID_MULDIV 3
@@ -73,20 +73,14 @@
 // Register file: every bit, the write decoder, both read ports.
 #define STL_PARTS_REGFILE(X) X(REGFILE, regfile, 0)
 
-// ALU: arithmetic, logic, shifts, comparisons, branches. Part 13: the forms with
+// ALU: arithmetic, logic, shifts, comparisons, branches. Part 2: the forms with
 // a constant, and the 16-bit ones.
-#define STL_PARTS_ALU(X)                                         \
-  X(ALU, alu, 0) X(ALU, alu, 1) X(ALU, alu, 2) X(ALU, alu, 3)    \
-  X(ALU, alu, 4) X(ALU, alu, 5) X(ALU, alu, 6) X(ALU, alu, 7)    \
-  X(ALU, alu, 8) X(ALU, alu, 9) X(ALU, alu, 10) X(ALU, alu, 11)  \
-  X(ALU, alu, 12) X(ALU, alu, 13)
+#define STL_PARTS_ALU(X) X(ALU, alu, 0) X(ALU, alu, 1) X(ALU, alu, 2)
 
-// Multiplier (0 to 5) and divider (6 to 11): all eight operations.
-#define STL_PARTS_MULDIV(X)                                         \
-  X(MULDIV, muldiv, 0) X(MULDIV, muldiv, 1) X(MULDIV, muldiv, 2)    \
-  X(MULDIV, muldiv, 3) X(MULDIV, muldiv, 4) X(MULDIV, muldiv, 5)    \
-  X(MULDIV, muldiv, 6) X(MULDIV, muldiv, 7) X(MULDIV, muldiv, 8)    \
-  X(MULDIV, muldiv, 9) X(MULDIV, muldiv, 10) X(MULDIV, muldiv, 11)
+// Multiplier (0) and divider (1 to 3): all eight operations.
+#define STL_PARTS_MULDIV(X)                       \
+  X(MULDIV, muldiv, 0) X(MULDIV, muldiv, 1)       \
+  X(MULDIV, muldiv, 2) X(MULDIV, muldiv, 3)
 
 // Control and status registers (0, 1, 7), the two counters (1 to 5), how long
 // an instruction takes (6).
@@ -178,7 +172,7 @@ extern volatile uint32_t stl_flow;
 
 // Run one part, with interrupts off, and check the flow counter:
 //
-//   stl_run(stl_alu_3, STL_FLOW_STEP(STL_PART(ALU, 3)))
+//   stl_run(stl_csr_3, STL_FLOW_STEP(STL_PART(CSR, 3)))
 //
 // Returns STL_PASS only if the part returned it and stl_flow moved by
 // `flow_step`, which is STL_FLOW_STEP of the part's number. The two are ORed

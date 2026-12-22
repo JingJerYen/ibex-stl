@@ -6,19 +6,23 @@
 //
 //   uint32_t stl_muldiv_<n>(void);   STL_PASS, or what differs in the signature
 //
-//   0 to 5   multiplications, each part with 13 of the 78 first operands
-//   6 to 8   divisions, each part with 7 of the 21 dividends
-//   9        the divisions the standard defines by hand
-//   10, 11   divisions with a walking one, each part with 16 of its places
+//   0      multiplications
+//   1, 2   divisions, each part with 7 dividends
+//   3      the divisions the standard defines by hand
 //
 // The four multiplications run over pairs from the operand table the ALU test
-// uses: corner values, a walking one and a walking zero in either operand.
+// uses. The first operand is one of the first 13 entries, zeros, ones, the ends
+// of the range and alternating patterns; the second ones are most of the table,
+// with a walking one and a walking zero.
 //
 // A division takes some forty cycles, so the four divisions get fewer pairs,
-// chosen for what the divider is made of: a walking one as dividend and as
-// divisor for the shift registers, all-ones and alternating dividends for the
-// subtractor, and the cases the standard defines by hand: division by zero
-// and the one signed overflow.
+// chosen for what the divider is made of: all-ones and alternating dividends
+// for the subtractor, long and short divisors, and the cases the standard
+// defines by hand: division by zero and the one signed overflow.
+//
+// With the rest of the table as first operand too, and a walking one through the
+// divider, the test takes three times as long and detects hardly anything more:
+// doc/library.md.
 //
 // Only caller-saved registers are used, so nothing needs saving.
 
@@ -32,7 +36,7 @@
 // beyond that would repeat the first ones. The multiplications have 78
 // entries to choose from, the divisions 21 / 7 = 3, a third of the table
 // apart: more of them were tried and detected nothing more.
-#define MUL_FIRSTS 13   // entries that a part takes as first operand
+#define MUL_FIRSTS 13   // entries that the part takes as first operand
 #define MUL_PAIRS  6
 #define MUL_STRIDE 11
 #define DIV_FIRSTS 7
@@ -128,30 +132,21 @@ stl_muldiv_mul_pairs:
 stl_muldiv_div_pairs:
   PAIR_LOOP div_operands, div_operands_end, DIV_FIRSTS, DIV_PAIRS, DIV_STRIDE, DIV_OPS
 
-#define MUL_PART(n, i)                          \
-  STL_PART_BEGIN(MULDIV, muldiv, n);            \
-  la   a5, mul_operands + 4 * MUL_FIRSTS * i;   \
-  jal  t4, stl_muldiv_mul_pairs;                \
-  STL_PART_END(MULDIV, muldiv, n)
-
 #define DIV_PART(n, i)                          \
   STL_PART_BEGIN(MULDIV, muldiv, n);            \
   la   a5, div_operands + 4 * DIV_FIRSTS * i;   \
   jal  t4, stl_muldiv_div_pairs;                \
   STL_PART_END(MULDIV, muldiv, n)
 
-MUL_PART(0, 0)
-MUL_PART(1, 1)
-MUL_PART(2, 2)
-MUL_PART(3, 3)
-MUL_PART(4, 4)
-MUL_PART(5, 5)
+STL_PART_BEGIN(MULDIV, muldiv, 0)
+  la   a5, mul_operands
+  jal  t4, stl_muldiv_mul_pairs
+STL_PART_END(MULDIV, muldiv, 0)
 
-DIV_PART(6, 0)
-DIV_PART(7, 1)
-DIV_PART(8, 2)
+DIV_PART(1, 0)
+DIV_PART(2, 1)
 
-STL_PART_BEGIN(MULDIV, muldiv, 9)
+STL_PART_BEGIN(MULDIV, muldiv, 3)
   li   a0, 0                      // signature
   la   a5, div_special
   la   a7, div_special_end
@@ -161,46 +156,4 @@ STL_PART_BEGIN(MULDIV, muldiv, 9)
   DIV_OPS
   addi a5, a5, 8
   bltu a5, a7, 20b
-
-STL_PART_END(MULDIV, muldiv, 9)
-
-// A walking one through the divider: as the dividend, as the divisor, and as
-// both, which leaves it in the quotient or in the remainder. a5 = its first
-// place; it takes 16. Leaves the signature in a0. Returns to t4.
-stl_muldiv_walk:
-  li   a0, 0                      // signature
-  li   t5, 16
-30:
-  not  t0, a5
-  addi a2, a5, 0
-  li   a3, 1
-  divu a4, a2, a3                 // 2^i / 1: quotient 2^i
-  SIG_ACC a0, a4, a1
-  addi a2, t0, 0
-  addi a3, a5, 0
-  divu a4, a2, a3                 // ~2^i / 2^i
-  SIG_ACC a0, a4, a1
-  remu a4, a2, a3
-  SIG_ACC a0, a4, a1
-  addi a2, a5, 0
-  addi a3, t0, 0
-  remu a4, a2, a3                 // 2^i % ~2^i: remainder 2^i, except at the top
-  SIG_ACC a0, a4, a1
-  div  a4, a2, a3                 // 2^i / ~2^i, signed
-  SIG_ACC a0, a4, a1
-  rem  a4, a3, a2                 // ~2^i % 2^i, signed
-  SIG_ACC a0, a4, a1
-  slli a5, a5, 1
-  addi t5, t5, -1
-  bnez t5, 30b
-  jr   t4
-
-STL_PART_BEGIN(MULDIV, muldiv, 10)
-  li   a5, 1
-  jal  t4, stl_muldiv_walk
-STL_PART_END(MULDIV, muldiv, 10)
-
-STL_PART_BEGIN(MULDIV, muldiv, 11)
-  li   a5, 1 << 16
-  jal  t4, stl_muldiv_walk
-STL_PART_END(MULDIV, muldiv, 11)
+STL_PART_END(MULDIV, muldiv, 3)

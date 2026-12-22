@@ -28,17 +28,17 @@ Yosys maps `tb/stl_core.sv` to its own generic gates.
 
 With Yosys 0.68 the core is 16,977 cells, 1,991 flops and one latch among
 them, with 56,620 pins: 113,240 faults in 111 groups. Synthesis takes ten
-seconds, the simulators four to seven minutes, and the campaign about 25
+seconds, the simulators four to seven minutes, and the campaign about eleven
 minutes on a machine with 48 cores. The simulators take 1 GB, the groups'
 netlists 230 MB.
 
-For the library as it is (162,305 cycles):
+For the library as it is (82,582 cycles):
 
 | | faults | detected | |
 | --- | --- | --- | --- |
-| all faults | 113,240 | 101,765 | 89.87 % |
-| without the 5,281 waived | 107,959 | 101,765 | 94.26 % |
-| all faults, judged by the monitor | 113,240 | 101,792 | 89.89 % |
+| all faults | 113,240 | 101,663 | 89.78 % |
+| without the 5,281 waived | 107,959 | 101,663 | 94.17 % |
+| all faults, judged by the monitor | 113,240 | 101,690 | 89.80 % |
 
 The same program in the RTL flow detects 56.52 % of 51,224 faults, and
 76.06 % of those that are not waived. The two do not contradict

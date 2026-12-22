@@ -69,8 +69,8 @@
 .endm
 
 // Part `n` of a test is what stands between these two, for example
-// STL_PART_BEGIN(ALU, alu, 3) and STL_PART_END(ALU, alu, 3): the function
-// stl_alu_3, with STL_PART(ALU, 3) for its number and STL_EXPECTED_ALU_3 for
+// STL_PART_BEGIN(CSR, csr, 3) and STL_PART_END(CSR, csr, 3): the function
+// stl_csr_3, with STL_PART(CSR, 3) for its number and STL_EXPECTED_CSR_3 for
 // its signature.
 #define STL_PART_BEGIN(TEST, test, n)      \
   .globl stl_##test##_##n;                 \

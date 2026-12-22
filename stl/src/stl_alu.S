@@ -6,14 +6,18 @@
 //
 //   uint32_t stl_alu_<n>(void);   STL_PASS, or what differs in the signature
 //
-//   0 to 12  pairs of operands, each part with six of the 78 first operands
-//   13       operands from the instruction, and the 16-bit forms
+//   0, 1  pairs of operands, each part with six first operands
+//   2     operands from the instruction, and the 16-bit forms
 //
 // Every register-register operation of the ALU and every branch comparison is
 // run over pairs of operands from a table of corner values and walking bits.
-// Each value is paired with PAIRS others, a different set for each value, so
-// that the carry chain, the shifter and the comparator see long and short
-// propagations without running the full square of the table.
+// The first operand is one of the first twelve entries: zeros, ones, the ends
+// of the range and alternating patterns. Each of them is paired with PAIRS
+// others, a different set for each, and together these are the whole table: a
+// walking one and a walking zero as second operand. The carry chain, the
+// shifter and the comparator see long and short propagations that way. With
+// the rest of the table as first operand too, the test takes six times as long
+// and detects hardly anything more: doc/library.md.
 //
 // The last part has the forms that take an operand from the instruction, and
 // then the 16-bit forms of all of them. Those add nothing to the ALU: they are for the
@@ -134,19 +138,8 @@ inner:
 
 PAIRS_PART(0)
 PAIRS_PART(1)
-PAIRS_PART(2)
-PAIRS_PART(3)
-PAIRS_PART(4)
-PAIRS_PART(5)
-PAIRS_PART(6)
-PAIRS_PART(7)
-PAIRS_PART(8)
-PAIRS_PART(9)
-PAIRS_PART(10)
-PAIRS_PART(11)
-PAIRS_PART(12)
 
-STL_PART_BEGIN(ALU, alu, 13)
+STL_PART_BEGIN(ALU, alu, 2)
   li   a0, 0                      // signature
 
   // Immediate forms: the same ALU, operands taken from the instruction.
@@ -328,4 +321,4 @@ STL_PART_BEGIN(ALU, alu, 13)
   addi sp, t0, 0
   SIG_ACC a0, a4, a1
 
-STL_PART_END(ALU, alu, 13)
+STL_PART_END(ALU, alu, 2)

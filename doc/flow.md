@@ -120,7 +120,7 @@ reached the boundary of the core, whatever the program concluded.
 ```
 
 `FG TEST` is what a part of a test returned: 0 for a pass, otherwise what
-differed. `test` is its number: 515 is `0x203`, part 3 of test 2, `stl_alu_3`. A
+differed. `test` is its number: 1027 is `0x403`, part 3 of test 4, `stl_csr_3`. A
 value equal to `STL_FLOW_STEP` of the number means it returned a pass without
 having run; see [library.md](library.md#the-flow-counter). When the run ends
 with a trap, `value` is `mcause`. The disassembly of a program is next to it, in
