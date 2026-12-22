@@ -1,5 +1,7 @@
 # The result monitor
 
+**English** | [繁體中文](zh-TW/monitor.md)
+
 `extra/stl_monitor.sv` is a small block that judges the tests of the library from
 outside the core. The core runs the tests and reports each result to it; the
 monitor, not the core, decides whether the run passed.

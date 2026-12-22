@@ -1,5 +1,7 @@
 # The library on a gate netlist
 
+**English** | [繁體中文](zh-TW/gate.md)
+
 The same campaign as on the RTL, on a gate netlist of the core: the fault sites
 are the pins of the cells, not the signals of the RTL. How that works, and what
 its limits are, is in the documentation of

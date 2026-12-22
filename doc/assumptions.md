@@ -1,5 +1,7 @@
 # Assumptions of use, and limits
 
+**English** | [繁體中文](zh-TW/assumptions.md)
+
 ## Assumptions of use
 
 The testbench stands in for the system the core is used in. What the library

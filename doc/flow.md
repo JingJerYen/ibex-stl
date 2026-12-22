@@ -1,5 +1,7 @@
 # Measuring the library on Ibex
 
+**English** | [繁體中文](zh-TW/flow.md)
+
 The campaigns are run by
 [faultgrade](https://github.com/JingJerYen/faultgrade), which is a submodule of
 this repository. Its documentation says how a fault is listed, injected and
