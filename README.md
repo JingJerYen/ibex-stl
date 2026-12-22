@@ -18,8 +18,8 @@ Stuck-at faults on the pins of a generic Yosys gate netlist:
 
 | configuration | faults | safe (waived) | remaining | detected | DC |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `small` | 113,240 | 5,281 | 107,959 | 101,665 | **94.17 %** |
-| `maxperf` | 140,688 | 4,656 | 136,032 | 127,565 | **93.78 %** |
+| `small` | 113,240 | 5,281 | 107,959 | 101,765 | **94.26 %** |
+| `maxperf` | 140,688 | 4,656 | 136,032 | 127,701 | **93.88 %** |
 
 DC = detected / remaining, so safe faults are excluded. A fault is waived only
 when the analysis proves that it has no effect; none is waived by hand. The
@@ -29,35 +29,41 @@ when the analysis proves that it has no effect; none is waived by hand. The
 
 ### Size and run time
 
-| configuration | core | code and constants | `.stl_far` | `.stl_data` (RAM) | cycles |
-| --- | --- | ---: | ---: | ---: | ---: |
-| `small` | RV32IMC | 42,486 | 184 | 200 | 162,066 |
-| `maxperf` | + Zcb, Zcmp, write-back stage, branch target ALU, single-cycle multiplier | 50,270 | 184 | 368 | 177,191 |
-| `maxperf-pmp` | + PMP, 16 entries | 63,582 | 192 | 500 | 336,108 |
-| `maxperf-pmp-bmbalanced` | + Zba, Zbb, Zbs | 66,730 | 192 | 500 | 354,267 |
-| `maxperf-pmp-bmfull` | + Zbc, Zbkb, Zbkx | 66,986 | 192 | 500 | 360,454 |
+| configuration | core | code and constants | `.stl_far` | `.stl_data` (RAM) | parts | cycles | longest part |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `small` | RV32IMC | 45,796 | 184 | 200 | 45 | 162,305 | 4,706 |
+| `maxperf` | + Zcb, Zcmp, write-back stage, branch target ALU, single-cycle multiplier | 54,160 | 184 | 368 | 53 | 177,580 | 4,531 |
+| `maxperf-pmp` | + PMP, 16 entries | 73,360 | 192 | 504 | 99 | 355,124 | 4,841 |
+| `maxperf-pmp-bmbalanced` | + Zba, Zbb, Zbs | 76,764 | 192 | 504 | 105 | 373,944 | 4,841 |
+| `maxperf-pmp-bmfull` | + Zbc, Zbkb, Zbkx | 76,764 | 192 | 504 | 105 | 379,764 | 4,841 |
 
 Sizes in bytes, for the library alone. Cycles are for all tests on a fault-free
-core, with a memory that never waits. The tests use no stack. Figures per test
-are in [doc/library.md](doc/library.md#size-and-run-time).
+core, with a memory that never waits; the longest part is how long an interrupt
+may have to wait. The tests use no stack. Figures per part are in
+[doc/library.md](doc/library.md#size-and-run-time).
 
 ## Using the library
 
 `stl/` is self-contained; [stl/README.md](stl/README.md) has the build command.
-`make lib` builds it as an archive. Each test is an independent function that
-returns `STL_PASS` or something else:
+`make lib` builds it as an archive. Every test is divided into parts. A part is a
+function that depends on no other, takes at most 5,000 cycles, and returns
+`STL_PASS` or something else:
 
 ```c
 #include "stl.h"
 
-if (stl_run(stl_regfile, STL_FLOW_STEP(STL_ID_REGFILE)) != STL_PASS) {
+if (stl_run(stl_alu_3, STL_FLOW_STEP(STL_PART(ALU, 3))) != STL_PASS) {
   /* the core is faulty */
 }
 ```
 
+`stl_run()` holds interrupts off while the part runs; between two parts they can
+be on. `STL_PARTS()` lists all parts of a configuration, see
+[doc/library.md](doc/library.md#calling-a-test).
+
 The system provides:
 
-- a call in machine mode, outside any trap handler, with interrupts off;
+- a call in machine mode, outside any trap handler;
 - a watchdog outside the core, and a handler for unexpected traps;
 - an address that answers with a bus error (`stl_trap`) and a way to raise
   interrupts (`stl_irq`), both named in `stl_config.h`. After a change there,
@@ -111,7 +117,7 @@ faultgrade, such as `make fg CMD="gate report"` or `make fg CMD=status`.
 | | |
 | --- | --- |
 | `stl/` | the library |
-| `sw/` | programs for the testbench: the library's runner, its check, start-up code |
+| `sw/` | programs for the testbench: the library's runner, its checks, start-up code |
 | `tb/` | the testbench |
 | `faultgrade/` | the fault simulation tool, a submodule; set up in `faultgrade.toml` and `rtl.f` |
 | `extra/` | optional result monitor, a block outside the core |
