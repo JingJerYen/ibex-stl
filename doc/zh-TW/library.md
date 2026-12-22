@@ -317,3 +317,11 @@ counter 停止的那一輪會要求完全相同。另一輪中 counter 仍在計
 `sw/stl_interrupts/` 是第二個檢查程式。它全程致能一個中斷，並在除了中斷測試以外的每一段執行期間觸發它。`stl_run()` 必須把它擋到該段結束，該段仍然必須通過，之後中斷必須被接受，而且只有一次。
 
 `sw/stl_check/` 目錄中還有 `alternate_layout.ld`，也就是 `make golden` 執行函式庫的第二種配置所用的 linker script（見[預期的 signature](#預期的-signature)）。它和這些程式一樣，只供檢查使用。
+
+每次 push 時，GitHub 會對 `stl/config/` 中的每個 config，分別用 GCC 與 clang 執行 `make golden` 與 `make check-expected`，見 `.github/workflows/library.yml`。在本機使用 clang：
+
+```sh
+make golden CROSS=llvm- RISCV_CC="clang --target=riscv32-unknown-elf -fuse-ld=lld"
+```
+
+這些文件中的大小與 cycles 都是 GCC 的。兩者為對齊所做的填充不同，程式的位址也就不同，因此用 clang 時這兩項數字會略有差異。一段的長度上限則對兩者都會檢查。

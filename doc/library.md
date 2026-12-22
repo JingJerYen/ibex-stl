@@ -611,3 +611,15 @@ The directory `sw/stl_check/` also has `alternate_layout.ld`, the linker script
 of the second layout that `make golden` runs the library in (see
 [The expected signatures](#the-expected-signatures)). Like the programs, it is
 for the check alone.
+
+GitHub runs `make golden` and `make check-expected` on every push, for every
+configuration in `stl/config/`, with GCC and with clang; see
+`.github/workflows/library.yml`. For clang here:
+
+```sh
+make golden CROSS=llvm- RISCV_CC="clang --target=riscv32-unknown-elf -fuse-ld=lld"
+```
+
+The sizes and cycles in these documents are for GCC. The two pad the code
+differently, so it is at other addresses, and with clang both figures are
+slightly different. The limit on the length of a part is checked for both.

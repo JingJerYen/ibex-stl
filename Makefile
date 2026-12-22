@@ -19,6 +19,9 @@ OUT    := $(BUILD)$(if $(filter-out small,$(CONFIG)),/$(CONFIG))
 
 VERILATOR ?= verilator
 CROSS     ?= riscv64-unknown-elf-
+# The RISC-V compiler, where it is not the GCC of CROSS. For clang and LLVM:
+#   make golden CROSS=llvm- RISCV_CC="clang --target=riscv32-unknown-elf -fuse-ld=lld"
+RISCV_CC  ?= $(CROSS)gcc
 PYTHON    ?= python3
 export VERILATOR
 ifdef YOSYS
@@ -85,8 +88,12 @@ SW_INCS  := $(STL_INCS)
 endif
 
 ARCH   := -march=rv32imc_zicsr -mabi=ilp32 -mcmodel=medany
+# So that GCC makes no calls of memset and memcpy, which are not there. clang
+# does not know the option, and needs none besides -fno-builtin.
+CC_IS_CLANG := $(findstring clang,$(RISCV_CC))
 CFLAGS := $(ARCH) -O2 -g \
-          -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns \
+          -ffreestanding -fno-builtin \
+          $(if $(CC_IS_CLANG),,-fno-tree-loop-distribute-patterns) \
           -nostdlib -nostartfiles -static -Wall -Wextra \
           -Isw/common $(SW_INCS) $(EXTRA_CFLAGS)
 
@@ -98,7 +105,7 @@ LINK_LD ?= sw/common/link.ld
 
 $(SW_ELF): $(SW_SRCS) $(LINK_LD) sw/common/stl_tb.h FORCE
 	@mkdir -p $(SW_DIR)
-	$(CROSS)gcc $(CFLAGS) -T $(LINK_LD) -o $@ $(SW_SRCS)
+	$(RISCV_CC) $(CFLAGS) -T $(LINK_LD) -o $@ $(SW_SRCS)
 	$(CROSS)objdump -d $@ > $(SW_DIR)/$(PROG).dis
 
 %.bin: %.elf
@@ -115,7 +122,7 @@ LIB_OBJS := $(patsubst stl/src/%.S,$(OUT)/lib_obj/%.o,$(STL_SRCS))
 
 $(OUT)/lib_obj/%.o: stl/src/%.S FORCE
 	@mkdir -p $(@D)
-	$(CROSS)gcc $(ARCH) $(STL_INCS) -c -o $@ $<
+	$(RISCV_CC) $(ARCH) $(STL_INCS) -c -o $@ $<
 
 .PHONY: lib
 lib: $(LIB_OBJS)
@@ -157,7 +164,7 @@ expected check-expected: sim
 
 $(STL_TESTS): FORCE
 	@mkdir -p $(@D)
-	@$(PYTHON) scripts/test_names.py --cc $(CROSS)gcc $(STL_INCS) $@
+	@$(PYTHON) scripts/test_names.py --cc '$(RISCV_CC)' $(STL_INCS) $@
 
 # Seeds for the wait cycles of the testbench's bus (+bus_wait). A signature
 # must not depend on how long the bus takes.

@@ -1,0 +1,103 @@
+# Copyright ibex-stl contributors.
+# Licensed under the Apache License, Version 2.0, see LICENSE for details.
+# SPDX-License-Identifier: Apache-2.0
+
+# The library on the fault-free core, for every configuration there is in
+# stl/config, built with GCC and with clang. `make golden` runs it as doc/flow.md
+# says, with the limit on the length of a part; `make check-expected` compares
+# the signatures with those in stl_expected.h, which must be the same for both
+# compilers. No fault campaign: those take hours.
+#
+# Verilator, GCC and the Python packages are those of docker/Dockerfile, clang
+# is Ubuntu's. clang 20 is the oldest that assembles the library: those before
+# it take no symbol for the number of a CSR.
+
+name: library
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  library:
+    name: fault-free core, ${{ matrix.compiler }}
+    runs-on: ubuntu-24.04
+    container: docker.io/verilator/verilator:v5.052
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: GCC 15.2
+            cross: riscv-none-elf-
+            cc: riscv-none-elf-gcc
+          - compiler: clang 20
+            cross: llvm-
+            cc: clang --target=riscv32-unknown-elf -fuse-ld=lld
+    env:
+      CROSS: ${{ matrix.cross }}
+      RISCV_CC: ${{ matrix.cc }}
+      PYTHON: /opt/venv/bin/python
+      RISCV_GCC: 15.2.0-1
+      RISCV_GCC_SHA256: aaaa8060c914851a3e5ee1ba82cc3d6f80972f90638a05c6e823a37557a33758
+    defaults:
+      run:
+        shell: bash
+        working-directory: ibex-stl
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: ibex-stl
+          submodules: true
+      # The commit that README.md names.
+      - uses: actions/checkout@v5
+        with:
+          repository: lowRISC/ibex
+          ref: 743aa1ac58a274d569e91814fc1b53e54ff804dd
+          path: ibex
+
+      - name: Python packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl python3-venv
+          python3 -m venv /opt/venv
+          /opt/venv/bin/pip install pyslang==11.0.0 PyYAML==6.0.3
+
+      - name: clang
+        if: startsWith(matrix.compiler, 'clang')
+        run: apt-get install -y --no-install-recommends clang-20 lld-20 llvm-20
+
+      - id: cache
+        if: startsWith(matrix.compiler, 'GCC')
+        uses: actions/cache@v5
+        with:
+          path: /opt/riscv-gcc
+          key: riscv-gcc-${{ env.RISCV_GCC }}
+      - name: GCC
+        if: startsWith(matrix.compiler, 'GCC') && steps.cache.outputs.cache-hit != 'true'
+        run: |
+          curl -sSfL --retry 3 -o /tmp/gcc.tgz https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v$RISCV_GCC/xpack-riscv-none-elf-gcc-$RISCV_GCC-linux-x64.tar.gz
+          echo "$RISCV_GCC_SHA256  /tmp/gcc.tgz" | sha256sum -c
+          mkdir -p /opt/riscv-gcc
+          tar xzf /tmp/gcc.tgz -C /opt/riscv-gcc --strip-components=1 \
+              --exclude='*/riscv-none-elf/lib/rv*' --exclude='*/lib/gcc/riscv-none-elf/*/rv*' \
+              --exclude='*/bin/*-lto-dump' --exclude='*/bin/*-gdb*' --exclude='*/lib/python*' \
+              --exclude='*/cc1plus' --exclude='*/share/doc'
+          rm /tmp/gcc.tgz
+
+      # Every configuration, also after one has failed.
+      - name: golden and check-expected
+        run: |
+          PATH=/opt/riscv-gcc/bin:/usr/lib/llvm-20/bin:$PATH
+          $RISCV_CC --version | head -1
+          failed=
+          for config in $(ls stl/config); do
+            echo "::group::$config"
+            make golden check-expected CONFIG=$config && result=passed || { result=FAILED; failed="$failed $config"; }
+            echo "::endgroup::"
+            echo "$config: $result"
+          done
+          [ -z "$failed" ] || { echo "::error::failed:$failed"; exit 1; }

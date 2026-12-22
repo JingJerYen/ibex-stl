@@ -10,6 +10,7 @@ result is a CSV file with the number, the function and the test of every part.
 
 import argparse
 import re
+import shlex
 import subprocess
 import sys
 
@@ -30,7 +31,7 @@ def main() -> int:
     args = ap.parse_args()
 
     # As for an assembly file, stl.h is nothing but #defines.
-    run = subprocess.run([args.cc, "-E", "-P", "-D__ASSEMBLER__",
+    run = subprocess.run([*shlex.split(args.cc), "-E", "-P", "-D__ASSEMBLER__",
                           *(f"-I{d}" for d in args.include), "-x", "c", "-"],
                          input=SOURCE, capture_output=True, text=True)
     parts = re.findall(r"(\d+) (\w+) (\d+);", run.stdout)
