@@ -23,12 +23,17 @@
   // Compressed instructions would pick the read port for us.
   .option norvc
 
-// Fold a register into the signature through both read ports.
+// Fold a register into the signature through both read ports, with one step
+// of the MISR for the two reads: the first value is in the signature before
+// the step and the second after it, so the same wrong value from both ports
+// does not cancel itself (x * e + e is 0 only for e = 0).
 .macro RF_READ reg, sig, t0, t1
-  addi \t0, \reg, 0        // read as rs1
-  SIG_ACC \sig, \t0, \t1
-  add  \t0, zero, \reg     // read as rs2
-  SIG_ACC \sig, \t0, \t1
+  xor  \sig, \reg, \sig     // read as rs1
+  srai \t1, \sig, 31       // one step of the MISR of SIG_ACC
+  andi \t1, \t1, 0xaf
+  slli \sig, \sig, 1
+  xor  \sig, \sig, \t1
+  xor  \sig, \sig, \reg     // read as rs2
 .endm
 
   .section .stl_data, "aw", @nobits
