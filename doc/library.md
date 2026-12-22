@@ -112,12 +112,11 @@ register other than `ra` for the return address. `stl_regfile` has one for each
 of its halves, and makes one step for the two reads of a register: the first
 value goes into the signature before the step and the second after it, so the
 same wrong value from both read ports does not cancel itself. In `small` this
-took 12 KB off the code, for 2,400 cycles more and 11 faults fewer of the
-101,663 detected on the gate netlist. The other tests have the step written
-out. `stl_alu` runs it for every result of every pair of operands, and with a
-call its parts would be longer than a part may be; `stl_branch` uses it in
-`.stl_far`, and a call back from there would limit how far away that section
-can be.
+took 12 KB off the code, for 2,400 cycles more and 0.01 points of coverage on
+the gate netlist. The other tests have the step written out. `stl_alu` runs it
+for every result of every pair of operands, and with a call its parts would be
+longer than a part may be; `stl_branch` uses it in `.stl_far`, and a call back
+from there would limit how far away that section can be.
 
 A signature must be the same wherever the library is linked and whoever
 assembles it. So:
@@ -200,8 +199,8 @@ which is 0 only if the part returned 0 and the counter moved by exactly
 | another part ran | that part's `STEP` | non-zero |
 
 An example from a campaign: bit 4 of the data read from the bus stuck at 0.
-`stl_main` loads the address of `stl_regfile_0`, `0x001070d4`, from its table,
-and gets `0x001070c4`. That is four instructions before the end of the part in
+`stl_main` loads the address of `stl_regfile_0`, `0x00105f10`, from its table,
+and gets `0x00105f00`. That is four instructions before the end of the part in
 front of it: they run, and return, with `a0` still 0 from start-up. Without the
 counter this is a pass. With it:
 
@@ -336,8 +335,8 @@ for everything:
 ```
 
 The rest of the library is in the first 64 KiB, where address bits 19 to 16 are
-0 in every configuration; in `.stl_far` bits 19 to 8 are 1. Bit 20 and above are the same everywhere in this RAM, and no
-placement changes that.
+0 in every configuration; in `.stl_far` bits 19 to 8 are 1. Bit 20 and above
+are the same everywhere in this RAM, and no placement changes that.
 
 ## The tests
 
@@ -388,13 +387,10 @@ netlist:
 | --- | ---: | ---: | ---: | ---: |
 | | cycles | DC | cycles | DC |
 | with all first operands | 162,305 | 94.26 % | 177,580 | 93.88 % |
-| with fewer first operands | 82,582 | 94.17 % | 104,689 | 93.70 % |
+| as it is | 84,991 | 94.16 % | 107,298 | 93.70 % |
 
 Most of what is no longer detected is in the multiplier. The netlist is a generic
 one: where synthesis builds another multiplier, the difference may be another.
-Both rows are from before the signature step became a routine in some of the
-tests (see [How a test decides](#how-a-test-decides)); as it is, the library
-takes 84,991 and 107,298 cycles, for 94.16 % and 93.70 %.
 
 **`stl_csr`** does four things. The registers that hold a constant in this
 configuration are read, the writable ones after an attempt to write them. The
