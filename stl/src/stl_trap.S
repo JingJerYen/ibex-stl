@@ -4,24 +4,28 @@
 
 // Exception test.
 //
-//   uint32_t stl_trap(void);   STL_PASS, or what differs in the signature
+//   uint32_t stl_trap_<n>(void);   STL_PASS, or what differs in the signature
 //
-// The test raises every exception the core can raise by itself, in machine
-// mode and in user mode, and those of the bus if the system has an address
-// that answers with an error (stl_config.h): at every byte of that word, and
-// with loads that go on into the word behind it. Its own handler folds what the
-// core recorded into the signature: the cause, the trap value, the status
-// register, and whether the saved address is that of the instruction that
-// trapped. Then it returns behind that instruction.
+//   0  every exception the core can raise by itself, in machine mode and in
+//      user mode
+//   1  those of the bus, if the system has an address that answers with an
+//      error (stl_config.h): at every byte of that word, and with loads that
+//      go on into the word behind it
+//
+// The test's own handler folds what the core recorded into the signature: the
+// cause, the trap value, the status register, and whether the saved address is
+// that of the instruction that trapped. Then it returns behind that
+// instruction.
 //
 // For this the test takes over the trap vector. It changes, and puts back
 // before it returns: mtvec, mstatus, mie, mepc, mcause, mtval, mcounteren and
-// the Ibex register cpuctrlsts. With a PMP (stl_config.h) also entry 0 of it:
-// user mode may do nothing that no entry allows. The entry must not be locked,
-// nor entry 1 if that takes its lower bound from entry 0, and mseccfg must be
-// 0, as after a reset. The PMP itself is tested in stl_pmp.S. While the test
-// runs, interrupts are off, the core is in user mode for a few instructions at
-// a time, and a trap that is not one of the test's own makes the test fail.
+// the Ibex register cpuctrlsts. With a PMP (stl_config.h) part 0 also takes
+// entry 0 of it: user mode may do nothing that no entry allows. The entry must
+// not be locked, nor entry 1 if that takes its lower bound from entry 0, and
+// mseccfg must be 0, as after a reset. The PMP itself is tested in stl_pmp.S.
+// While the test runs, interrupts are off, part 0 is in user mode for a few
+// instructions at a time, and a trap that is not one of the test's own makes
+// the test fail.
 //
 // The test must not be called from a trap handler: its exceptions would be
 // exceptions within an exception.
@@ -117,11 +121,9 @@ stl_trap_unexpected:
   slli a0, a0, 1
   mret
 
-  .globl stl_trap
-  .type stl_trap, @function
-stl_trap:
-  STL_ENTER STL_ID_TRAP
-
+// What a part starts with: the application's registers are put aside, and the
+// signature is 0. Returns to t0.
+stl_trap_begin:
   li   a0, 0                       // signature
 
   la   a2, stl_trap_save
@@ -148,6 +150,36 @@ stl_trap:
   li   a5, 0xc0
   csrc CSR_CPUCTRLSTS, a5          // no exception seen yet
   csrw mcounteren, zero
+  jr   t0
+
+// And what it ends with. Returns to t0.
+stl_trap_end:
+  csrr a4, mstatus
+  SIG_ACC a0, a4, a1
+
+  // The test's own mstatus may have interrupts on by now. The caller has them
+  // off, and must not get one in the moment mie is back and mstatus is not.
+  csrci mstatus, MSTATUS_MIE
+  lw   a5, 28(a2)
+  csrw mtvec, a5
+  lw   a5, 24(a2)
+  csrw mcounteren, a5
+  lw   a5, 20(a2)
+  csrw CSR_CPUCTRLSTS, a5
+  lw   a5, 16(a2)
+  csrw mtval, a5
+  lw   a5, 12(a2)
+  csrw mcause, a5
+  lw   a5, 8(a2)
+  csrw mepc, a5
+  lw   a5, 4(a2)
+  csrw mie, a5
+  lw   a5, 0(a2)
+  csrw mstatus, a5
+  jr   t0
+
+STL_PART_BEGIN(TRAP, trap, 0)
+  jal  t0, stl_trap_begin
 
   // ---------------------------------------------------------------------
   // Machine mode
@@ -256,10 +288,13 @@ stl_trap:
   csrw pmpaddr0, a5
 #endif
 
+  jal  t0, stl_trap_end
+STL_PART_END(TRAP, trap, 0)
+
 #ifdef STL_CFG_BUS_ERROR_ADDR_0
-  // ---------------------------------------------------------------------
-  // Bus errors
-  // ---------------------------------------------------------------------
+// ---------------------------------------------------------------------
+// Bus errors
+// ---------------------------------------------------------------------
 .macro BUS_ERRORS addr
   li   a3, \addr
   TRAP lw  a4, 0(a3)
@@ -316,29 +351,11 @@ stl_trap:
   mret
 773:
 .endm
+
+STL_PART_BEGIN(TRAP, trap, 1)
+  jal  t0, stl_trap_begin
   BUS_ERRORS STL_CFG_BUS_ERROR_ADDR_0
   BUS_ERRORS STL_CFG_BUS_ERROR_ADDR_1
+  jal  t0, stl_trap_end
+STL_PART_END(TRAP, trap, 1)
 #endif
-
-  csrr a4, mstatus
-  SIG_ACC a0, a4, a1
-
-  lw   a5, 28(a2)
-  csrw mtvec, a5
-  lw   a5, 24(a2)
-  csrw mcounteren, a5
-  lw   a5, 20(a2)
-  csrw CSR_CPUCTRLSTS, a5
-  lw   a5, 16(a2)
-  csrw mtval, a5
-  lw   a5, 12(a2)
-  csrw mcause, a5
-  lw   a5, 8(a2)
-  csrw mepc, a5
-  lw   a5, 4(a2)
-  csrw mie, a5
-  lw   a5, 0(a2)
-  csrw mstatus, a5
-
-  STL_RETURN STL_ID_TRAP, STL_EXPECTED_TRAP
-  .size stl_trap, . - stl_trap

@@ -79,8 +79,8 @@ The program reports through it. The registers and values are defined in
 | `0x08` | `SIM_CTRL` | bit 0 stops the simulation |
 | `0x10` | `SIGNATURE` | sets the program's result word |
 | `0x14` | `STATUS` | see below |
-| `0x18` | `TEST_ID` | names the test the next result belongs to |
-| `0x1c` | `TEST_SIG` | logs what that test returned |
+| `0x18` | `TEST_ID` | names the part of a test the next result belongs to |
+| `0x1c` | `TEST_SIG` | logs what that part returned |
 | `0x20` | `IRQ` | drives the core's interrupt inputs from the next cycle on |
 | `0x24` | `IRQ_LATER` | the same, 64 cycles after the write |
 | `0x28` | `GUARD_LO` | first address of the range the write guard allows |
@@ -119,8 +119,9 @@ reached the boundary of the core, whatever the program concluded.
 ../ibex-build/sim/golden/Vfaultgrade +program=../ibex-build/sw/stl/stl.vmem
 ```
 
-`FG TEST` is what a test returned: 0 for a pass, otherwise what differed. A
-value equal to `STL_FLOW_STEP` of the test means it returned a pass without
+`FG TEST` is what a part of a test returned: 0 for a pass, otherwise what
+differed. `test` is its number: 515 is `0x203`, part 3 of test 2, `stl_alu_3`. A
+value equal to `STL_FLOW_STEP` of the number means it returned a pass without
 having run; see [library.md](library.md#the-flow-counter). When the run ends
 with a trap, `value` is `mcause`. The disassembly of a program is next to it, in
 `sw/stl/stl.dis`.
@@ -169,7 +170,8 @@ disassembly.
 
 `sw/smoke/` is a small C program for trying the testbench; `sw/stl/` runs the
 library, which is in `stl/`; `sw/stl_check/` checks that the library's tests
-leave the caller's registers and memory alone (see
+leave the caller's registers and memory alone, and `sw/stl_interrupts/` that
+interrupts can be on between two parts of them (see
 [library.md](library.md#the-check-of-the-library)). A program named in
 `STL_USERS` in the Makefile is linked with the library.
 

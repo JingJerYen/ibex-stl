@@ -4,7 +4,7 @@
 
 // Jump and branch test.
 //
-//   uint32_t stl_branch(void);   STL_PASS, or what differs in the signature
+//   uint32_t stl_branch_0(void);   STL_PASS, or what differs in the signature
 //
 // The comparisons behind the conditional branches belong to the ALU test.
 // This one is about where the program goes and what a jump leaves behind:
@@ -105,10 +105,7 @@ stl_branch_far:
   .size stl_branch_far, . - stl_branch_far
 
   .section .text
-  .globl stl_branch
-  .type stl_branch, @function
-stl_branch:
-  STL_ENTER STL_ID_BRANCH
+STL_PART_BEGIN(BRANCH, branch, 0)
 
   li   a0, 0                       // signature
   addi t6, ra, 0
@@ -253,5 +250,4 @@ stl_branch_back:
   ARRIVE 0xc1
 
   addi ra, t6, 0
-  STL_RETURN STL_ID_BRANCH, STL_EXPECTED_BRANCH
-  .size stl_branch, . - stl_branch
+STL_PART_END(BRANCH, branch, 0)

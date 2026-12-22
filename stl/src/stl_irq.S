@@ -4,7 +4,7 @@
 
 // Interrupt test.
 //
-//   uint32_t stl_irq(void);   STL_PASS, or what differs in the signature
+//   uint32_t stl_irq_0(void);   STL_PASS, or what differs in the signature
 //
 // The test raises the core's interrupts itself, through the register that
 // stl_config.h names, and takes them with a handler of its own:
@@ -178,10 +178,7 @@ stl_irq_handler:
   csrs mstatus, t5                 // return to machine mode, wherever it came from
   mret
 
-  .globl stl_irq
-  .type stl_irq, @function
-stl_irq:
-  STL_ENTER STL_ID_IRQ
+STL_PART_BEGIN(IRQ, irq, 0)
 
   li   a0, 0                       // signature
   li   a7, 0
@@ -359,7 +356,6 @@ stl_irq:
   lw   a5, 0(a2)
   csrw mstatus, a5
 
-  STL_RETURN STL_ID_IRQ, STL_EXPECTED_IRQ
-  .size stl_irq, . - stl_irq
+STL_PART_END(IRQ, irq, 0)
 
 #endif  // STL_CFG_IRQ_REG

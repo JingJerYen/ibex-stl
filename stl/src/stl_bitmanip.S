@@ -4,7 +4,11 @@
 
 // Bit manipulation test.
 //
-//   uint32_t stl_bitmanip(void);   STL_PASS, or what differs in the signature
+//   uint32_t stl_bitmanip_<n>(void);   STL_PASS, or what differs in the signature
+//
+//   0 to 3  the operand table, 20 of its entries in each part
+//   4, 5    the pairs of irregular values; part 5 also has the forms that take
+//           the second operand from the instruction
 //
 // Built if the core has bit manipulation (STL_CFG_BITMANIP in stl_config.h):
 // Zba, Zbb and Zbs, which is Ibex's RV32BBalanced. With RV32BFull
@@ -40,8 +44,9 @@
 
 // Registers with a fixed job, besides a0, a1 and a4 of the signature:
 //   a2, a3  the operands
-//   a5, a7  the next pair, and the end of the pairs; a5 counts in the last part
-//   t3      return address of stl_bitmanip_pair
+//   a5, a7  the next pair, and the end of the pairs; a5 counts in the end
+//   t4      the distance from one pair to the next
+//   t3, t5  return addresses of the two subroutines
 
 // An instruction with two operands, by its function codes in bits 31 to 25 and
 // 14 to 12, and one with a constant in bits 31 to 20.
@@ -126,30 +131,65 @@ stl_bitmanip_pair:
   jr   t3
   .size stl_bitmanip_pair, . - stl_bitmanip_pair
 
-  .globl stl_bitmanip
-  .type stl_bitmanip, @function
-stl_bitmanip:
-  STL_ENTER STL_ID_BITMANIP
-
-  li   a0, 0                       // signature
-
-  la   a5, stl_bitmanip_table
-  la   a7, stl_bitmanip_table_last
+// The pairs from a5 up to a7, t4 bytes apart. Goes on with the signature in
+// a0. Returns to t5.
+  .type stl_bitmanip_pairs_from, @function
+stl_bitmanip_pairs_from:
 1:
   lw   a2, 0(a5)
   lw   a3, 4(a5)
   jal  t3, stl_bitmanip_pair
-  addi a5, a5, 4
+  add  a5, a5, t4
   bltu a5, a7, 1b
+  jr   t5
+  .size stl_bitmanip_pairs_from, . - stl_bitmanip_pairs_from
 
+STL_PART_BEGIN(BITMANIP, bitmanip, 0)
+  li   a0, 0                       // signature
+  li   t4, 4
+  la   a5, stl_bitmanip_table
+  la   a7, stl_bitmanip_table + 4 * 20
+  jal  t5, stl_bitmanip_pairs_from
+STL_PART_END(BITMANIP, bitmanip, 0)
+
+STL_PART_BEGIN(BITMANIP, bitmanip, 1)
+  li   a0, 0                       // signature
+  li   t4, 4
+  la   a5, stl_bitmanip_table + 4 * 20
+  la   a7, stl_bitmanip_table + 4 * 40
+  jal  t5, stl_bitmanip_pairs_from
+STL_PART_END(BITMANIP, bitmanip, 1)
+
+STL_PART_BEGIN(BITMANIP, bitmanip, 2)
+  li   a0, 0                       // signature
+  li   t4, 4
+  la   a5, stl_bitmanip_table + 4 * 40
+  la   a7, stl_bitmanip_table + 4 * 60
+  jal  t5, stl_bitmanip_pairs_from
+STL_PART_END(BITMANIP, bitmanip, 2)
+
+STL_PART_BEGIN(BITMANIP, bitmanip, 3)
+  li   a0, 0                       // signature
+  li   t4, 4
+  la   a5, stl_bitmanip_table + 4 * 60
+  la   a7, stl_bitmanip_table_last
+  jal  t5, stl_bitmanip_pairs_from
+STL_PART_END(BITMANIP, bitmanip, 3)
+
+STL_PART_BEGIN(BITMANIP, bitmanip, 4)
+  li   a0, 0                       // signature
+  li   t4, 8
   la   a5, stl_bitmanip_pairs
+  la   a7, stl_bitmanip_pairs + 8 * 16
+  jal  t5, stl_bitmanip_pairs_from
+STL_PART_END(BITMANIP, bitmanip, 4)
+
+STL_PART_BEGIN(BITMANIP, bitmanip, 5)
+  li   a0, 0                       // signature
+  li   t4, 8
+  la   a5, stl_bitmanip_pairs + 8 * 16
   la   a7, stl_bitmanip_pairs_end
-2:
-  lw   a2, 0(a5)
-  lw   a3, 4(a5)
-  jal  t3, stl_bitmanip_pair
-  addi a5, a5, 8
-  bltu a5, a7, 2b
+  jal  t5, stl_bitmanip_pairs_from
 
   // The second operand in the instruction, with the shifts of RV32I: the decoder
   // tells them apart by the same bits. 10 and 21 are 01010 and 10101. The other
@@ -172,8 +212,6 @@ stl_bitmanip:
   not  a2, a2
   addi a5, a5, -1
   bnez a5, 3b
-
-  STL_RETURN STL_ID_BITMANIP, STL_EXPECTED_BITMANIP
-  .size stl_bitmanip, . - stl_bitmanip
+STL_PART_END(BITMANIP, bitmanip, 5)
 
 #endif  // STL_CFG_BITMANIP

@@ -25,15 +25,15 @@ how tight its window is, and that is the system's choice.
 ### A monitor that checks the results, for the second set of figures
 
 The report gives a second set of figures, for a system that goes further: its
-monitor is sent every test's result and checks that each test reported, in
-order, with a pass, and in time, before it accepts the program's pass. This is
-what catches the pass that arrives early, and the program that reports a pass
+monitor is sent the result of every part of a test and checks that each part
+reported, in order, with a pass, and in time, before it accepts the program's
+pass. This is what catches the pass that arrives early, and the program that reports a pass
 after a test has failed. Those figures assume:
 
 - The system has such a monitor, outside the core, and acts on it.
 - A fault of the core is not a fault of the monitor. The model in the
   testbench has no faults.
-- The monitor knows the tests and their order by itself; the core does not
+- The monitor knows the parts and their order by itself; the core does not
   tell it what to expect.
 - Its window for the time between two reports is as tight as the one the
   campaign used, which the report prints.
@@ -54,14 +54,22 @@ map sees other traps; see
 
 ### The caller
 
-- Machine mode, with interrupts off while a test runs. `stl_regfile` uses every
-  register, the stack pointer included, and `stl_loadstore` points the stack
-  pointer at its own data for a few instructions, as `stl_trap` does with
-  Zcmp, and `stl_zc` for nearly all of its run. A test that works on
-  `mstatus` or `mie` turns interrupts off itself, but a non-maskable interrupt
-  cannot be turned off: one that arrives during `stl_csr`, `stl_trap`,
-  `stl_irq`, `stl_decode` or `stl_pmp` is lost or makes the test fail.
-- No test is called from a trap handler. `stl_trap`, `stl_irq`, `stl_decode`
+- Machine mode, with interrupts off while a part of a test runs. `stl_run()`
+  turns them off, and back on if they were. Parts use registers an interrupt
+  needs: the stack pointer holds a value of the test in `stl_regfile`, points
+  into the library's data in `stl_loadstore` and `stl_zc`, and in `stl_trap` with
+  Zcmp; `stl_csr`, `stl_trap`, `stl_irq`, `stl_decode` and `stl_pmp` write the
+  registers of a trap. Between two parts interrupts may be on: an interrupt
+  waits for the end of one part at most, no more than 5,000 cycles with a
+  memory that never waits. See
+  [library.md](library.md#interrupts-and-why-there-are-parts).
+- A non-maskable interrupt cannot be turned off: one that arrives during
+  `stl_csr`, `stl_trap`, `stl_irq`, `stl_decode` or `stl_pmp` is lost or makes
+  the part fail.
+- The application calls every part once in each fault tolerant time interval, in
+  any order. The coverage figures are for all of them together. A part that is
+  left out leaves the faults it alone finds.
+- No part is called from a trap handler. `stl_trap`, `stl_irq`, `stl_decode`
   and `stl_pmp` raise traps of their own, which would then be traps within a
   trap.
 - The caller checks the flow counter, as `stl_run()` does.
@@ -73,12 +81,13 @@ map sees other traps; see
 
 ### What a test changes
 
-Registers of the core that the application may be using. Each test puts them
+Registers of the core that the application may be using. Each part puts them
 back before it returns, with these exceptions:
 
-- `stl_csr` stops `mcycle` and `minstret` while it runs. They come back behind
-  by the length of the test; if the caller had them stopped, they come back as
-  they were. `stl_decode` does the same to `minstret` for a few instructions.
+- `stl_csr_1` to `_7` stop `mcycle` and `minstret` while they run. The counters
+  come back behind by the length of the part; if the caller had them stopped,
+  they come back as they were. `stl_decode_4` does the same to `minstret` for a
+  few instructions.
 - `stl_trap`, `stl_irq`, `stl_decode` and `stl_pmp` raise and return from
   traps, and `stl_csr` writes the Ibex register `cpuctrlsts`. The core's
   `double_fault_seen_o` output is not raised by any of it, provided the test
@@ -94,19 +103,19 @@ back before it returns, with these exceptions:
   while it runs, and nothing in the system reacts to them by itself.
 - `stl_csr` assumes that the fetch of an instruction takes fewer than 32
   cycles.
-- With a PMP, `stl_trap` takes entry 0 for as long as it runs user-mode code,
+- With a PMP, `stl_trap_0` takes entry 0 for as long as it runs user-mode code,
   and puts it back. Entry 0 is not locked, nor is entry 1 if it takes its lower
   bound from entry 0 (TOR), and `mseccfg` is 0, as it is after a reset. The
   entries the application has set up let machine mode run the library and use
   its memory.
-- `stl_pmp` takes the whole PMP for as long as it runs, and puts it back. The
-  entries of the application are not in force in that time: nothing else may
-  rely on them, which nothing does if interrupts are off. It can do so only if
+- Each part of `stl_pmp` takes the whole PMP for as long as it runs, and puts
+  it back. The entries of the application are not in force in that time:
+  nothing else may rely on them, which nothing does if interrupts are off. It can do so only if
   nothing is locked for good. With `mseccfg.MML` or `mseccfg.MMWP` set, or an
-  entry locked while `mseccfg.RLB` is 0, nothing but a reset undoes that. The
-  test then changes nothing and returns at once, and not with `STL_PASS`. A
-  system that locks entries calls it before it does, when it starts, and leaves
-  it out afterwards.
+  entry locked while `mseccfg.RLB` is 0, nothing but a reset undoes that. A
+  part then changes nothing and returns at once, and not with `STL_PASS`. A
+  system that locks entries calls them before it does, when it starts, and
+  leaves them out afterwards.
 - `stl_pmp` asks the PMP about addresses in its own code and data only. What is
   to be refused does not leave the core.
 

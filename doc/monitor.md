@@ -39,14 +39,17 @@ has both figures.
 
 ```
 CMD   <- KeyStart
-for every test, in the order the monitor was built with:
-  ID    <- the test's number
+for every part of every test, in the order the monitor was built with:
+  ID    <- the number of the part, STL_PART(TEST, n)
   VALUE <- its result: 0 if it passed
   INV   <- ~result
 CMD   <- KeyDone
 ```
 
-The result is the one the library's tests return: their signature XORed with
+"Test" on this page and in the source means such a part: it is the unit that
+returns a result.
+
+The result is the one the library's parts return: their signature XORed with
 the expected one, with the flow counter's check ORed in (`stl_run()`), so 0
 means passed.
 
@@ -128,7 +131,11 @@ cause is kept, with the test ID and value that went with it.
 | `TimeoutCycles` | cycles without an event before the alarm is raised |
 
 The list of tests is a parameter, not a register: the core under test must
-not be the one to tell the monitor what to expect.
+not be the one to tell the monitor what to expect. `make monitor-ids` prints
+`NumTests` and `TestIds` for the library in a configuration, in the order of
+`STL_PARTS` in `stl_config.h`, and between which bounds the time from one report
+to the next lies on the testbench. In a system the time the application takes
+between two parts comes on top.
 
 ### Diagnostic mode
 

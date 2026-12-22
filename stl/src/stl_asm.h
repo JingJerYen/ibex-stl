@@ -4,7 +4,7 @@
 
 // Assembly helpers shared by the tests.
 //
-// Rules for a test, so that its signature is the same wherever it is linked
+// Rules for a part, so that its signature is the same wherever it is linked
 // and whoever assembles it:
 //   - Only results of the instructions under test go into the signature:
 //     no addresses, no return addresses, nothing that depends on how long
@@ -40,7 +40,7 @@
   xor  \sig, \sig, \val
 .endm
 
-// First thing in a test: mark the flow counter. Uses t0-t2.
+// First thing in a part: mark the flow counter. Uses t0-t2.
 .macro STL_ENTER id
   la   t0, stl_flow
   lw   t1, 0(t0)
@@ -49,7 +49,7 @@
   sw   t1, 0(t0)
 .endm
 
-// Last thing in a test, with the signature in a0: turn it into the return
+// Last thing in a part, with the signature in a0: turn it into the return
 // value, mark the flow counter and return. Uses t0-t2.
 //
 // The return value is the signature XORed with the expected one. When the
@@ -67,5 +67,18 @@
   sw   t1, 0(t0)
   ret
 .endm
+
+// Part `n` of a test is what stands between these two, for example
+// STL_PART_BEGIN(ALU, alu, 3) and STL_PART_END(ALU, alu, 3): the function
+// stl_alu_3, with STL_PART(ALU, 3) for its number and STL_EXPECTED_ALU_3 for
+// its signature.
+#define STL_PART_BEGIN(TEST, test, n)      \
+  .globl stl_##test##_##n;                 \
+  .type stl_##test##_##n, @function;       \
+  stl_##test##_##n:                        \
+  STL_ENTER STL_PART(TEST, n)
+#define STL_PART_END(TEST, test, n)                          \
+  STL_RETURN STL_PART(TEST, n), STL_EXPECTED_##TEST##_##n;   \
+  .size stl_##test##_##n, . - stl_##test##_##n
 
 #endif  // STL_ASM_H_

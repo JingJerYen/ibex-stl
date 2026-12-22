@@ -4,7 +4,12 @@
 
 // Multiplier and divider test.
 //
-//   uint32_t stl_muldiv(void);   STL_PASS, or what differs in the signature
+//   uint32_t stl_muldiv_<n>(void);   STL_PASS, or what differs in the signature
+//
+//   0 to 5   multiplications, each part with 13 of the 78 first operands
+//   6 to 8   divisions, each part with 7 of the 21 dividends
+//   9        the divisions the standard defines by hand
+//   10, 11   divisions with a walking one, each part with 16 of its places
 //
 // The four multiplications run over pairs from the operand table the ALU test
 // uses: corner values, a walking one and a walking zero in either operand.
@@ -27,8 +32,10 @@
 // beyond that would repeat the first ones. The multiplications have 78
 // entries to choose from, the divisions 21 / 7 = 3, a third of the table
 // apart: more of them were tried and detected nothing more.
+#define MUL_FIRSTS 13   // entries that a part takes as first operand
 #define MUL_PAIRS  6
 #define MUL_STRIDE 11
+#define DIV_FIRSTS 7
 #define DIV_PAIRS  3
 #define DIV_STRIDE 7
 
@@ -54,12 +61,15 @@
   SIG_ACC a0, a4, a1
 .endm
 
-// Run `ops` with a2 = every entry of a table and a3 = `pairs` other entries,
-// `stride` entries apart.
-.macro PAIR_LOOP table, table_end, pairs, stride, ops
-  la   a5, \table
+// Run `ops` with a2 = `firsts` entries of a table, from a5 on, and a3 =
+// `pairs` other entries for each, `stride` entries apart. Leaves the signature
+// in a0. Returns to t4.
+.macro PAIR_LOOP table, table_end, firsts, pairs, stride, ops
+  li   a0, 0                      // signature
   la   a7, \table_end
-  sub  t3, a7, a5                 // table size in bytes
+  la   t3, \table
+  sub  t3, a7, t3                 // table size in bytes
+  li   t5, \firsts
 10:
   lw   a2, 0(a5)
   addi t0, a5, 4                  // second operand: starts one entry further on
@@ -74,7 +84,9 @@
   addi a6, a6, -1
   bnez a6, 11b
   addi a5, a5, 4
-  bltu a5, a7, 10b
+  addi t5, t5, -1
+  bnez t5, 10b
+  jr   t4
 .endm
 
   .section .rodata
@@ -109,16 +121,38 @@ div_special:
 div_special_end:
 
   .section .text
-  .globl stl_muldiv
-  .type stl_muldiv, @function
-stl_muldiv:
-  STL_ENTER STL_ID_MULDIV
 
+stl_muldiv_mul_pairs:
+  PAIR_LOOP mul_operands, mul_operands_end, MUL_FIRSTS, MUL_PAIRS, MUL_STRIDE, MUL_OPS
+
+stl_muldiv_div_pairs:
+  PAIR_LOOP div_operands, div_operands_end, DIV_FIRSTS, DIV_PAIRS, DIV_STRIDE, DIV_OPS
+
+#define MUL_PART(n, i)                          \
+  STL_PART_BEGIN(MULDIV, muldiv, n);            \
+  la   a5, mul_operands + 4 * MUL_FIRSTS * i;   \
+  jal  t4, stl_muldiv_mul_pairs;                \
+  STL_PART_END(MULDIV, muldiv, n)
+
+#define DIV_PART(n, i)                          \
+  STL_PART_BEGIN(MULDIV, muldiv, n);            \
+  la   a5, div_operands + 4 * DIV_FIRSTS * i;   \
+  jal  t4, stl_muldiv_div_pairs;                \
+  STL_PART_END(MULDIV, muldiv, n)
+
+MUL_PART(0, 0)
+MUL_PART(1, 1)
+MUL_PART(2, 2)
+MUL_PART(3, 3)
+MUL_PART(4, 4)
+MUL_PART(5, 5)
+
+DIV_PART(6, 0)
+DIV_PART(7, 1)
+DIV_PART(8, 2)
+
+STL_PART_BEGIN(MULDIV, muldiv, 9)
   li   a0, 0                      // signature
-
-  PAIR_LOOP mul_operands, mul_operands_end, MUL_PAIRS, MUL_STRIDE, MUL_OPS
-  PAIR_LOOP div_operands, div_operands_end, DIV_PAIRS, DIV_STRIDE, DIV_OPS
-
   la   a5, div_special
   la   a7, div_special_end
 20:
@@ -128,9 +162,14 @@ stl_muldiv:
   addi a5, a5, 8
   bltu a5, a7, 20b
 
-  // A walking one through the divider: as the dividend, as the divisor, and
-  // as both, which leaves it in the quotient or in the remainder.
-  li   a5, 1
+STL_PART_END(MULDIV, muldiv, 9)
+
+// A walking one through the divider: as the dividend, as the divisor, and as
+// both, which leaves it in the quotient or in the remainder. a5 = its first
+// place; it takes 16. Leaves the signature in a0. Returns to t4.
+stl_muldiv_walk:
+  li   a0, 0                      // signature
+  li   t5, 16
 30:
   not  t0, a5
   addi a2, a5, 0
@@ -152,7 +191,16 @@ stl_muldiv:
   rem  a4, a3, a2                 // ~2^i % 2^i, signed
   SIG_ACC a0, a4, a1
   slli a5, a5, 1
-  bnez a5, 30b
+  addi t5, t5, -1
+  bnez t5, 30b
+  jr   t4
 
-  STL_RETURN STL_ID_MULDIV, STL_EXPECTED_MULDIV
-  .size stl_muldiv, . - stl_muldiv
+STL_PART_BEGIN(MULDIV, muldiv, 10)
+  li   a5, 1
+  jal  t4, stl_muldiv_walk
+STL_PART_END(MULDIV, muldiv, 10)
+
+STL_PART_BEGIN(MULDIV, muldiv, 11)
+  li   a5, 1 << 16
+  jal  t4, stl_muldiv_walk
+STL_PART_END(MULDIV, muldiv, 11)

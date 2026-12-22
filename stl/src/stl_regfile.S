@@ -4,7 +4,7 @@
 
 // Register file test.
 //
-//   uint32_t stl_regfile(void);   STL_PASS, or what differs in the signature
+//   uint32_t stl_regfile_0(void);   STL_PASS, or what differs in the signature
 //
 // The register file is treated as a small memory with one write port and two
 // read ports. It gets a March C- over the data backgrounds all-zeros/all-ones,
@@ -37,10 +37,7 @@ stl_regfile_save:
   .space 4 * 16
 
   .section .text
-  .globl stl_regfile
-  .type stl_regfile, @function
-stl_regfile:
-  STL_ENTER STL_ID_REGFILE
+STL_PART_BEGIN(REGFILE, regfile, 0)
 
   la   a5, stl_regfile_save
   sw   ra,   0(a5)
@@ -110,5 +107,4 @@ stl_regfile:
   lw   s10, 56(x29)
   lw   s11, 60(x29)
   addi a0, x28, 0
-  STL_RETURN STL_ID_REGFILE, STL_EXPECTED_REGFILE
-  .size stl_regfile, . - stl_regfile
+STL_PART_END(REGFILE, regfile, 0)

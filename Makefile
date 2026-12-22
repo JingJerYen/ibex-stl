@@ -75,7 +75,7 @@ STL_CONFIG ?= stl/config/$(CONFIG)
 STL_SRCS   := $(wildcard stl/src/*.S)
 STL_INCS    = -Istl/include -I$(if $(wildcard $(STL_CONFIG)/stl_config.h),$(STL_CONFIG),$(error \
                 the library has no configuration $(STL_CONFIG)))
-STL_USERS  := stl stl_check
+STL_USERS  := stl stl_check stl_interrupts
 ifneq ($(filter $(PROG),$(STL_USERS)),)
 SW_SRCS  += $(STL_SRCS)
 SW_INCS  := $(STL_INCS)
@@ -130,15 +130,24 @@ lib: $(LIB_OBJS)
 #   make golden          run the library on the fault-free core; it must pass,
 #                        and pass again with the bus answering at other times,
 #                        linked in other places, and linked from `make lib`.
-#                        Then the same for sw/stl_check, which calls every test
-#                        and checks that it left the caller's registers and
-#                        memory alone; the testbench's write guard must have
-#                        nothing to report.
+#                        No part may take longer than MAX_PART_CYCLES.
+#                        Then sw/stl_check, which calls every part and checks
+#                        that it left the caller's registers and memory alone;
+#                        the testbench's write guard must have nothing to
+#                        report. And sw/stl_interrupts, which has an interrupt
+#                        come during every part and taken after it.
+#   make cycles          how many cycles each part takes
+#   make monitor-ids     the parts, as parameters of extra/stl_monitor.sv
 EXPECTED_DIR := $(OUT)/sw/stl_expected
 GEN_EXPECTED  = $(PYTHON) scripts/gen_expected.py --sim $(GOLDEN_SIM) \
                 --vmem $(EXPECTED_DIR)/stl.vmem --ids stl/include/stl.h
 
-.PHONY: expected check-expected golden
+# An application holds its interrupts off for as long as a part runs. This is
+# without wait cycles of the bus, wherever the library is linked.
+MAX_PART_CYCLES ?= 5000
+PART_CYCLES      = $(PYTHON) scripts/part_cycles.py --ids stl/include/stl.h
+
+.PHONY: expected check-expected golden cycles monitor-ids
 expected check-expected: sim
 	$(MAKE) sw PROG=stl SW_DIR=$(EXPECTED_DIR) EXTRA_CFLAGS=-DSTL_GENERATE_EXPECTED
 	$(GEN_EXPECTED) $(if $(filter check-expected,$@),--check) $(STL_CONFIG)/stl_expected.h
@@ -156,6 +165,7 @@ golden: sim
 	$(MAKE) sw PROG=stl
 	$(GOLDEN_SIM) +program=$(STL_PROGRAM) --quiet | tee $(OUT)/sw/stl/golden.log
 	@grep -q 'FG END .*result=PASS' $(OUT)/sw/stl/golden.log
+	@$(PART_CYCLES) --max $(MAX_PART_CYCLES) $(OUT)/sw/stl/golden.log
 	@for seed in $(BUS_WAIT_SEEDS); do \
 	  $(GOLDEN_SIM) +program=$(STL_PROGRAM) +bus_wait=$$seed --quiet \
 	    | grep 'FG END' | tee $(OUT)/sw/stl/golden.wait.log; \
@@ -163,8 +173,10 @@ golden: sim
 	done
 	$(MAKE) sw PROG=stl SW_DIR=$(OUT)/sw/stl_alternate LINK_LD=$(ALTERNATE_LD)
 	$(GOLDEN_SIM) +program=$(OUT)/sw/stl_alternate/stl.vmem --quiet \
-	  | grep 'FG END' | tee $(OUT)/sw/stl_alternate/golden.log
+	  > $(OUT)/sw/stl_alternate/golden.log
+	@grep 'FG END' $(OUT)/sw/stl_alternate/golden.log
 	@grep -q 'FG END .*result=PASS' $(OUT)/sw/stl_alternate/golden.log
+	@$(PART_CYCLES) --max $(MAX_PART_CYCLES) $(OUT)/sw/stl_alternate/golden.log
 	$(MAKE) lib
 	$(MAKE) sw PROG=stl SW_DIR=$(OUT)/sw/stl_lib STL_SRCS=$(LIB_DIR)/libstl.a \
 	  STL_INCS=-I$(LIB_DIR)/include
@@ -172,12 +184,20 @@ golden: sim
 	  | grep 'FG END' | tee $(OUT)/sw/stl_lib/golden.log
 	@grep -q 'FG END .*result=PASS' $(OUT)/sw/stl_lib/golden.log
 	$(MAKE) sw PROG=stl_check
-	@for wait in "" $(addprefix +bus_wait=,$(BUS_WAIT_SEEDS)); do \
-	  $(GOLDEN_SIM) +program=$(OUT)/sw/stl_check/stl_check.vmem $$wait --quiet \
-	    | grep 'FG END\|STL GUARD' | tee $(OUT)/sw/stl_check/check.log; \
-	  grep -q 'FG END .*result=PASS' $(OUT)/sw/stl_check/check.log || exit 1; \
-	  ! grep -q 'STL GUARD' $(OUT)/sw/stl_check/check.log || exit 1; \
+	$(MAKE) sw PROG=stl_interrupts
+	@for prog in stl_check stl_interrupts; do \
+	  for wait in "" $(addprefix +bus_wait=,$(BUS_WAIT_SEEDS)); do \
+	    $(GOLDEN_SIM) +program=$(OUT)/sw/$$prog/$$prog.vmem $$wait --quiet \
+	      | grep 'FG END\|STL GUARD' | tee $(OUT)/sw/$$prog/check.log; \
+	    grep -q 'FG END .*result=PASS' $(OUT)/sw/$$prog/check.log || exit 1; \
+	    ! grep -q 'STL GUARD' $(OUT)/sw/$$prog/check.log || exit 1; \
+	  done; \
 	done
+
+cycles monitor-ids: sim
+	$(MAKE) sw PROG=stl
+	@$(GOLDEN_SIM) +program=$(STL_PROGRAM) --quiet > $(OUT)/sw/stl/cycles.log
+	@$(PART_CYCLES) $(if $(filter cycles,$@),--list,--monitor) $(OUT)/sw/stl/cycles.log
 
 # The fault campaigns; see doc/flow.md and doc/gate.md. faultgrade does each
 # step only if its result is not current, and writes faultgrade.log in $(OUT).

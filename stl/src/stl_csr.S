@@ -4,26 +4,28 @@
 
 // Control and status register test.
 //
-//   uint32_t stl_csr(void);   STL_PASS, or what differs in the signature
+//   uint32_t stl_csr_<n>(void);   STL_PASS, or what differs in the signature
 //
-// Three parts:
-//   1. The registers that hold a constant in this configuration are read, and
-//      the writable ones among them are written first: they must not take it.
-//   2. The registers that hold state get patterns through each of the six CSR
-//      instructions and are read back.
-//   3. The two counters are stopped, written and read back, and then made to
-//      count across every carry of their 64 bits.
-//   4. Every register that holds state is filled with ones. The registers
-//      that read 0 are read then, and each of the others while it alone holds
-//      0: a read must return the register that was asked for and nothing of
-//      another one.
+//   0        The registers that hold a constant in this configuration are
+//            read, and the writable ones among them are written first: they
+//            must not take it.
+//   1        The registers that hold state get patterns through each of the six
+//            CSR instructions and are read back. So do the two counters, which
+//            are stopped for it.
+//   2        minstret counts across every carry of its 64 bits,
+//   3 to 5   and so does mcycle, with a third of the start values in each part.
+//   6        How many cycles an instruction takes.
+//   7        Every register that holds state is filled with ones. The registers
+//            that read 0 are read then, and each of the others while it alone
+//            holds 0: a read must return the register that was asked for and
+//            nothing of another one.
 //
-// What the test changes, and puts back before it returns: mstatus, mie,
-// mtvec, mscratch, mepc, mcause, mtval, mcounteren, mcountinhibit, the Ibex
-// register cpuctrlsts, mcycle and minstret. The two counters do not count
-// while the test runs, so they come back behind by the length of the test.
-// While mtvec holds a pattern, a trap has nowhere to go: the test is short
-// there, but a non-maskable interrupt at that moment is lost.
+// What the parts change, and put back before they return: mstatus, mie, mtvec,
+// mscratch, mepc, mcause, mtval, mcounteren and the Ibex register cpuctrlsts
+// (1, 6 and 7), mcountinhibit, mcycle and minstret (1 to 7). The two counters
+// do not count during a part that changes them, so they come back behind by the
+// length of it. While mtvec holds a pattern, a trap has nowhere to go: a
+// non-maskable interrupt at that moment is lost.
 //
 // What goes into the signature depends on the configuration of the core:
 // mvendorid, mimpid, mhartid and misa are read like everything else. The
@@ -47,7 +49,7 @@
 #define MSTATUS_MIE 0x8
 
 // Fold a4 into the signature. The test folds some five hundred values, so
-// this once is a subroutine: a7 is its link register.
+// here this is a subroutine: a7 is its link register.
 .macro FOLD
   jal  a7, stl_csr_fold
 .endm
@@ -145,9 +147,10 @@
   CSR_READ \csr
 .endm
 
-// Count from 2^k - 1 for every k: each start value has k ones below a zero,
-// so one step carries through exactly k bits. The counter must be stopped,
-// and `inhibit` is its bit in mcountinhibit.
+// Count from 2^k - 1, for t2 values of k in a row; the first start value is in
+// a5 and a6. Each has k ones below a zero, so one step carries through exactly
+// k bits. The counter must be stopped, and `inhibit` is its bit in
+// mcountinhibit.
 //
 // With `cycles` the counter is one that counts cycles. It is let go for the
 // one cycle between the instruction that starts it and the one right behind
@@ -159,12 +162,9 @@
 // the value the counter is about to take, over a path of its own; in this
 // configuration it changes nothing.
 .macro CSR_COUNT csr, csrh, inhibit, cycles
-  li   a5, 0                       // start value, low half
-  li   a6, 0                       // and high half
-  li   t2, 0
 1:
-  csrw \csr, a5
-  csrw \csrh, a6
+  csrw \csr, a5                    // start value, low half
+  csrw \csrh, a6                   // and high half
   .if \cycles
   // Stopped is stopped: two reads, a cycle apart, return the same. The bit
   // above the ones is the one that would move.
@@ -203,11 +203,8 @@
   or   a6, a6, t0
   slli a5, a5, 1
   ori  a5, a5, 1
-  addi t1, a6, 1
-  bnez t1, 1b                      // until the high half is all ones ...
-  addi t2, t2, 1
-  li   t0, 2
-  bltu t2, t0, 1b                  // ... and once more with that value
+  addi t2, t2, -1
+  bnez t2, 1b
 .endm
 
 // Count the cycles of `insn`, with the counter stopped before and after.
@@ -238,20 +235,51 @@ stl_csr_fold:
   SIG_ACC a0, a4, a1
   jr   a7
 
-  .globl stl_csr
-  .type stl_csr, @function
-stl_csr:
-  STL_ENTER STL_ID_CSR
+// Stop both counters and put their values aside: a caller that had them
+// stopped gets them back to the count. t6 = mcountinhibit as it was. Uses t0
+// and t3. Returns to a7.
+stl_csr_stop:
+  csrrsi t6, mcountinhibit, 5
+  la   t3, stl_csr_save
+  csrr t0, mcycle
+  sw   t0, 0(t3)
+  csrr t0, mcycleh
+  sw   t0, 4(t3)
+  csrr t0, minstret
+  sw   t0, 8(t3)
+  csrr t0, minstreth
+  sw   t0, 12(t3)
+  jr   a7
 
-  li   a0, 0                       // signature
+// Put everything back that stl_csr_stop put aside. The counters are stopped.
+stl_csr_resume:
+  la   t3, stl_csr_save
+  lw   t0, 0(t3)
+  csrw mcycle, t0
+  lw   t0, 4(t3)
+  csrw mcycleh, t0
+  lw   t0, 8(t3)
+  csrw minstret, t0
+  lw   t0, 12(t3)
+  csrw minstreth, t0
+  csrw mcountinhibit, t6
+  jr   a7
 
-  // No interrupt may be taken while mie and mstatus hold patterns.
+// No interrupt may be taken while mie and mstatus hold patterns.
+.macro INTERRUPTS_OFF
   csrrci t4, mstatus, MSTATUS_MIE  // t4: mstatus as it was
   csrrw  t5, mie, zero             // t5: mie as it was
+.endm
+.macro INTERRUPTS_BACK
+  csrw mie, t5
+  csrw mstatus, t4
+.endm
 
-  // ---------------------------------------------------------------------
-  // 1. Constants
-  // ---------------------------------------------------------------------
+// ---------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------
+STL_PART_BEGIN(CSR, csr, 0)
+  li   a0, 0                       // signature
   CSR_READ mvendorid
   CSR_READ marchid
   CSR_READ mimpid
@@ -268,10 +296,14 @@ stl_csr:
   CSR_CONST_RANGE 0xb83, 0xb9f     // mhpmcounter3h-31h
   CSR_READ_RANGE  0xc03, 0xc1f     // hpmcounter3-31
   CSR_READ_RANGE  0xc83, 0xc9f     // hpmcounter3h-31h
+STL_PART_END(CSR, csr, 0)
 
-  // ---------------------------------------------------------------------
-  // 2. State
-  // ---------------------------------------------------------------------
+// ---------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------
+STL_PART_BEGIN(CSR, csr, 1)
+  li   a0, 0                       // signature
+  INTERRUPTS_OFF
   CSR_STATE mscratch
   // What a set or a clear writes is worked out once, for all registers:
   // from the bit the register holds and the bit of the operand. One
@@ -296,23 +328,10 @@ stl_csr:
   and  t0, t4, t0
   csrw mstatus, t0
   CSR_PATTERNS mie
+  INTERRUPTS_BACK
 
-  // ---------------------------------------------------------------------
-  // 3. Counters
-  // ---------------------------------------------------------------------
-  // Both counters are stopped before anything else and their values put
-  // aside: a caller that had them stopped gets them back to the count.
-  csrrsi t6, mcountinhibit, 5      // t6: mcountinhibit as it was
-  la   t3, stl_csr_save
-  csrr t0, mcycle
-  sw   t0, 0(t3)
-  csrr t0, mcycleh
-  sw   t0, 4(t3)
-  csrr t0, minstret
-  sw   t0, 8(t3)
-  csrr t0, minstreth
-  sw   t0, 12(t3)
-
+  // The counters. Both are stopped before anything else.
+  jal  a7, stl_csr_stop
   CSR_PATTERNS mcountinhibit
   li   t0, 5
   csrw mcountinhibit, t0           // both counters stopped
@@ -333,7 +352,18 @@ stl_csr:
   CSR_READ cycleh
   CSR_READ instret
   CSR_READ instreth
+  jal  a7, stl_csr_resume
+STL_PART_END(CSR, csr, 1)
 
+// ---------------------------------------------------------------------
+// Counting
+// ---------------------------------------------------------------------
+STL_PART_BEGIN(CSR, csr, 2)
+  li   a0, 0                       // signature
+  jal  a7, stl_csr_stop
+  li   a5, 0
+  li   a6, 0
+  li   t2, 65                      // up to all ones in both halves
   CSR_COUNT minstret, minstreth, 4, 0
   // An instruction that writes minstret is not counted; one that writes a
   // register with an address next to it is.
@@ -345,7 +375,43 @@ stl_csr:
   .endr
   csrsi mcountinhibit, 4
   CSR_READ minstret
+  jal  a7, stl_csr_resume
+STL_PART_END(CSR, csr, 2)
+
+// Returns to t4.
+stl_csr_count_cycles:
+  li   a0, 0                       // signature
+  jal  a7, stl_csr_stop
   CSR_COUNT mcycle, mcycleh, 1, 1
+  jal  a7, stl_csr_resume
+  jr   t4
+
+STL_PART_BEGIN(CSR, csr, 3)
+  li   a5, 0
+  li   a6, 0
+  li   t2, 22
+  jal  t4, stl_csr_count_cycles
+STL_PART_END(CSR, csr, 3)
+
+STL_PART_BEGIN(CSR, csr, 4)
+  li   a5, (1 << 22) - 1
+  li   a6, 0
+  li   t2, 22
+  jal  t4, stl_csr_count_cycles
+STL_PART_END(CSR, csr, 4)
+
+STL_PART_BEGIN(CSR, csr, 5)
+  li   a5, -1
+  li   a6, (1 << (44 - 32)) - 1
+  li   t2, 21                      // up to all ones in both halves
+  jal  t4, stl_csr_count_cycles
+STL_PART_END(CSR, csr, 5)
+
+STL_PART_BEGIN(CSR, csr, 6)
+  li   a0, 0                       // signature
+  INTERRUPTS_OFF
+  jal  a7, stl_csr_stop
+  li   a3, -1
 
   // How long one instruction takes, for those that take the same in every
   // system: no access to memory and no jump. A register write that is not
@@ -376,10 +442,17 @@ stl_csr:
   CSR_TIME div    t0, a3, t2
   CSR_TIME remu   t0, t2, a3
   CSR_TIME divu   t0, t2, zero     // by zero: no shorter
+  jal  a7, stl_csr_resume
+  INTERRUPTS_BACK
+STL_PART_END(CSR, csr, 6)
 
-  // ---------------------------------------------------------------------
-  // 4. One register among the others
-  // ---------------------------------------------------------------------
+// ---------------------------------------------------------------------
+// One register among the others
+// ---------------------------------------------------------------------
+STL_PART_BEGIN(CSR, csr, 7)
+  li   a0, 0                       // signature
+  INTERRUPTS_OFF
+  jal  a7, stl_csr_stop
   csrr t0, mscratch
   csrr t1, mepc
   csrr t2, mtval
@@ -423,20 +496,6 @@ stl_csr:
   csrw mtval, t2
   csrw mepc, t1
   csrw mscratch, t0
-
-  la   t3, stl_csr_save
-  lw   t0, 0(t3)
-  csrw mcycle, t0
-  lw   t0, 4(t3)
-  csrw mcycleh, t0
-  lw   t0, 8(t3)
-  csrw minstret, t0
-  lw   t0, 12(t3)
-  csrw minstreth, t0
-  csrw mcountinhibit, t6
-
-  csrw mie, t5
-  csrw mstatus, t4
-
-  STL_RETURN STL_ID_CSR, STL_EXPECTED_CSR
-  .size stl_csr, . - stl_csr
+  jal  a7, stl_csr_resume
+  INTERRUPTS_BACK
+STL_PART_END(CSR, csr, 7)

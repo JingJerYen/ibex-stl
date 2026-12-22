@@ -4,7 +4,10 @@
 
 // ALU test.
 //
-//   uint32_t stl_alu(void);   STL_PASS, or what differs in the signature
+//   uint32_t stl_alu_<n>(void);   STL_PASS, or what differs in the signature
+//
+//   0 to 12  pairs of operands, each part with six of the 78 first operands
+//   13       operands from the instruction, and the 16-bit forms
 //
 // Every register-register operation of the ALU and every branch comparison is
 // run over pairs of operands from a table of corner values and walking bits.
@@ -12,8 +15,8 @@
 // that the carry chain, the shifter and the comparator see long and short
 // propagations without running the full square of the table.
 //
-// The forms that take an operand from the instruction follow, and then the
-// 16-bit forms of all of them. Those add nothing to the ALU: they are for the
+// The last part has the forms that take an operand from the instruction, and
+// then the 16-bit forms of all of them. Those add nothing to the ALU: they are for the
 // decoder that turns a 16-bit instruction into its 32-bit one, and they have
 // every bit of an immediate and of a register number at 0 and at 1.
 //
@@ -28,6 +31,7 @@
 
 #define PAIRS  8
 #define STRIDE 11   // table entries between partners; no common factor with the table size
+#define FIRSTS 6    // table entries that a part takes as first operand
 
 // Fold "branch taken" bits for the six comparisons of a2 with a3 into a4.
 .macro BRANCH_BIT insn, bit
@@ -62,16 +66,15 @@ alu_operands:
 alu_operands_end:
 
   .section .text
-  .globl stl_alu
-  .type stl_alu, @function
-stl_alu:
-  STL_ENTER STL_ID_ALU
 
+// FIRSTS entries of the table, from a5 on, each with all its partners.
+// Leaves the signature in a0. Returns to t4.
+stl_alu_pairs:
   li   a0, 0                      // signature
-  la   a5, alu_operands           // first operand
   la   a7, alu_operands_end
   la   t2, alu_operands
   sub  t3, a7, t2                 // table size in bytes
+  li   t5, FIRSTS
 
 outer:
   lw   a2, 0(a5)
@@ -119,7 +122,32 @@ inner:
   bnez a6, inner
 
   addi a5, a5, 4
-  bltu a5, a7, outer
+  addi t5, t5, -1
+  bnez t5, outer
+  jr   t4
+
+#define PAIRS_PART(n)                       \
+  STL_PART_BEGIN(ALU, alu, n);              \
+  la   a5, alu_operands + 4 * FIRSTS * n;   \
+  jal  t4, stl_alu_pairs;                   \
+  STL_PART_END(ALU, alu, n)
+
+PAIRS_PART(0)
+PAIRS_PART(1)
+PAIRS_PART(2)
+PAIRS_PART(3)
+PAIRS_PART(4)
+PAIRS_PART(5)
+PAIRS_PART(6)
+PAIRS_PART(7)
+PAIRS_PART(8)
+PAIRS_PART(9)
+PAIRS_PART(10)
+PAIRS_PART(11)
+PAIRS_PART(12)
+
+STL_PART_BEGIN(ALU, alu, 13)
+  li   a0, 0                      // signature
 
   // Immediate forms: the same ALU, operands taken from the instruction.
   li   a2, 0x5a5a5a5a
@@ -300,5 +328,4 @@ inner:
   addi sp, t0, 0
   SIG_ACC a0, a4, a1
 
-  STL_RETURN STL_ID_ALU, STL_EXPECTED_ALU
-  .size stl_alu, . - stl_alu
+STL_PART_END(ALU, alu, 13)

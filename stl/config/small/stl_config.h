@@ -8,8 +8,9 @@
 // Most tests need nothing from outside the core. The two below do: a bus
 // error and an interrupt come from the system. The values here are those of
 // the testbench in this repository. In another system, change them, or leave
-// a group out: the part of the test that needs it is then not built. Either
-// way the signatures change, and stl_expected.h has to be generated again.
+// a group out, and its line in the list of parts at the end: the part of the
+// test that needs it is then not built. After a change stl_expected.h has to
+// be generated again.
 
 #ifndef STL_CONFIG_H_
 #define STL_CONFIG_H_
@@ -49,5 +50,20 @@
 // stl_zc, which tests the first two, is built if one of them is defined,
 // stl_pmp if the core has a PMP, and stl_bitmanip if it has bit manipulation.
 // This one has none of them.
+
+// The parts of the library that are built with this file, in the order a
+// caller that goes through the list runs them: X(TEST, test, n) for each, see
+// stl.h. If something above comes or goes, so does its line here.
+#define STL_PARTS(X)     \
+  STL_PARTS_REGFILE(X)   \
+  STL_PARTS_ALU(X)       \
+  STL_PARTS_MULDIV(X)    \
+  STL_PARTS_CSR(X)       \
+  STL_PARTS_TRAP(X)      \
+  STL_PARTS_TRAP_BUS(X)  \
+  STL_PARTS_IRQ(X)       \
+  STL_PARTS_LOADSTORE(X) \
+  STL_PARTS_BRANCH(X)    \
+  STL_PARTS_DECODE(X)
 
 #endif  // STL_CONFIG_H_

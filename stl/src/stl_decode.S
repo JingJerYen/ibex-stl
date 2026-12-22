@@ -4,25 +4,25 @@
 
 // Decoder test: the encodings next to the valid ones.
 //
-//   uint32_t stl_decode(void);   STL_PASS, or what differs in the signature
+//   uint32_t stl_decode_<n>(void);   STL_PASS, or what differs in the signature
 //
 // The other tests execute the instructions the core has. This one executes
 // what it does not have: encodings that differ from a valid one in a bit or
 // in one field, and that a fault-free core refuses with an illegal
 // instruction exception. A decoder that takes one of them for its valid
 // neighbour does not trap, and that is what the test finds.
-//   1. The major opcodes that RV32IMC does not use.
-//   2. For every opcode, the function codes it does not have.
-//   3. The privileged instructions with one bit of their code the other way
-//      round, and with a register number where there has to be none.
-//   4. The control and status registers next to the ones that exist: for
-//      every register the core has, the addresses that differ in one bit
-//      and are not registers themselves.
-//   5. The 16-bit encodings that are reserved or belong to an extension the
-//      core does not have.
-//   6. fence and fence.i, which are valid and do nothing a program can see.
-//   7. A row of instructions that trap, with minstret counting: it must not
-//      count them.
+//
+//   0     The major opcodes that RV32IMC does not use. The privileged
+//         instructions with one bit of their code the other way round, and with
+//         a register number where there has to be none.
+//   1     For every opcode, the function codes it does not have.
+//   2, 3  The control and status registers next to the ones that exist: for
+//         every register the core has, the addresses that differ in one bit
+//         and are not registers themselves.
+//   4     The 16-bit encodings that are reserved or belong to an extension the
+//         core does not have. fence and fence.i, which are valid and do nothing
+//         a program can see. A row of instructions that trap, with minstret
+//         counting: it must not count them.
 //
 // The probes stand one after the other, four bytes each, and the handler
 // returns behind the one that trapped. It folds the cause, the trap value,
@@ -36,9 +36,8 @@
 //
 // For this the test takes over the trap vector. It changes, and puts back
 // before it returns: mtvec, mstatus, mie, mepc, mcause, mtval, the Ibex
-// register cpuctrlsts, and for part 7 mcountinhibit and minstret, which
-// comes back behind by the few instructions of that part. Interrupts are off
-// while it runs. It must not be called from a trap handler.
+// register cpuctrlsts, and in part 4 mcountinhibit and minstret, which comes
+// back behind by a few instructions. Interrupts are off while it runs. It must not be called from a trap handler.
 //
 // Only caller-saved registers are used, so nothing needs saving.
 
@@ -165,11 +164,9 @@ stl_decode_unexpected:
   slli a0, a0, 1
   mret
 
-  .globl stl_decode
-  .type stl_decode, @function
-stl_decode:
-  STL_ENTER STL_ID_DECODE
-
+// What a part starts with: the application's registers are put aside, and the
+// signature is 0. Returns to t0.
+stl_decode_begin:
   li   a0, 0                       // signature
 
   la   a2, stl_decode_save
@@ -190,9 +187,31 @@ stl_decode:
   la   a5, stl_decode_vectors
   csrrw a5, mtvec, a5
   sw   a5, 24(a2)
+  jr   t0
+
+// And what it ends with. Returns to t0.
+stl_decode_end:
+  lw   a5, 24(a2)
+  csrw mtvec, a5
+  lw   a5, 20(a2)
+  csrw CSR_CPUCTRLSTS, a5
+  lw   a5, 16(a2)
+  csrw mtval, a5
+  lw   a5, 12(a2)
+  csrw mcause, a5
+  lw   a5, 8(a2)
+  csrw mepc, a5
+  lw   a5, 4(a2)
+  csrw mie, a5
+  lw   a5, 0(a2)
+  csrw mstatus, a5
+  jr   t0
+
+STL_PART_BEGIN(DECODE, decode, 0)
+  jal  t0, stl_decode_begin
 
   // ---------------------------------------------------------------------
-  // 1. Major opcodes
+  // Major opcodes
   //
   // Bits 6 to 2 of a 32-bit instruction; RV32IMC uses eleven of the 32
   // values. 0x16 is the opcode of the CHERIoT instructions, which this
@@ -207,7 +226,40 @@ stl_decode:
   PROBES_END
 
   // ---------------------------------------------------------------------
-  // 2. Function codes
+  // Privileged instructions
+  //
+  // ecall is 0x000 in bits 31 to 20, ebreak 0x001, mret 0x302, wfi 0x105;
+  // the registers are x0.
+  // ---------------------------------------------------------------------
+  PROBES_BEGIN
+  .irp code, 0x002, 0x004, 0x008, 0x010, 0x020, 0x040, 0x080, 0x100, 0x200, 0x400, 0x800, \
+             0x003, 0x005, 0x009, 0x011, 0x021, 0x041, 0x081, 0x101, 0x201, 0x401, 0x801, \
+             0x303, 0x300, 0x306, 0x30a, 0x312, 0x322, 0x342, 0x382, 0x202, 0x102, 0x702, \
+             0xb02, 0x104, 0x107, 0x10d, 0x115, 0x125, 0x145, 0x185, 0x305, 0x505, 0x905
+  P32 ENC_I(\code, 0, 0, 0, 0x73)
+  .endr
+  .irp reg, 1, 2, 4, 8, 16
+  P32 ENC_I(0x000, 0, 0, \reg, 0x73)
+  P32 ENC_I(0x000, \reg, 0, 0, 0x73)
+  P32 ENC_I(0x001, 0, 0, \reg, 0x73)
+  P32 ENC_I(0x001, \reg, 0, 0, 0x73)
+  P32 ENC_I(0x302, 0, 0, \reg, 0x73)
+  P32 ENC_I(0x302, \reg, 0, 0, 0x73)
+  P32 ENC_I(0x105, 0, 0, \reg, 0x73)
+  P32 ENC_I(0x105, \reg, 0, 0, 0x73)
+  .endr
+  // The function code between the two groups of CSR instructions.
+  P32 ENC_I(0x340, 10, 4, 14, 0x73)
+  P32 ENC_I(0x300, 0, 4, 0, 0x73)
+  PROBES_END
+  jal  t0, stl_decode_end
+STL_PART_END(DECODE, decode, 0)
+
+STL_PART_BEGIN(DECODE, decode, 1)
+  jal  t0, stl_decode_begin
+
+  // ---------------------------------------------------------------------
+  // Function codes
   // ---------------------------------------------------------------------
   PROBES_BEGIN
   // Register-register operations have the function codes 0x00, 0x20 (sub
@@ -297,40 +349,17 @@ stl_decode:
   NO_F3 0x0f, \f3
   .endr
   PROBES_END
+  jal  t0, stl_decode_end
+STL_PART_END(DECODE, decode, 1)
+
+STL_PART_BEGIN(DECODE, decode, 2)
+  jal  t0, stl_decode_begin
 
   // ---------------------------------------------------------------------
-  // 3. Privileged instructions
-  //
-  // ecall is 0x000 in bits 31 to 20, ebreak 0x001, mret 0x302, wfi 0x105;
-  // the registers are x0.
-  // ---------------------------------------------------------------------
-  PROBES_BEGIN
-  .irp code, 0x002, 0x004, 0x008, 0x010, 0x020, 0x040, 0x080, 0x100, 0x200, 0x400, 0x800, \
-             0x003, 0x005, 0x009, 0x011, 0x021, 0x041, 0x081, 0x101, 0x201, 0x401, 0x801, \
-             0x303, 0x300, 0x306, 0x30a, 0x312, 0x322, 0x342, 0x382, 0x202, 0x102, 0x702, \
-             0xb02, 0x104, 0x107, 0x10d, 0x115, 0x125, 0x145, 0x185, 0x305, 0x505, 0x905
-  P32 ENC_I(\code, 0, 0, 0, 0x73)
-  .endr
-  .irp reg, 1, 2, 4, 8, 16
-  P32 ENC_I(0x000, 0, 0, \reg, 0x73)
-  P32 ENC_I(0x000, \reg, 0, 0, 0x73)
-  P32 ENC_I(0x001, 0, 0, \reg, 0x73)
-  P32 ENC_I(0x001, \reg, 0, 0, 0x73)
-  P32 ENC_I(0x302, 0, 0, \reg, 0x73)
-  P32 ENC_I(0x302, \reg, 0, 0, 0x73)
-  P32 ENC_I(0x105, 0, 0, \reg, 0x73)
-  P32 ENC_I(0x105, \reg, 0, 0, 0x73)
-  .endr
-  // The function code between the two groups of CSR instructions.
-  P32 ENC_I(0x340, 10, 4, 14, 0x73)
-  P32 ENC_I(0x300, 0, 4, 0, 0x73)
-  PROBES_END
-
-  // ---------------------------------------------------------------------
-  // 4. Control and status registers
+  // Control and status registers
   //
   // The addresses that differ in one bit from a register this configuration
-  // has. Where the registers come as a block of 32, four of the block stand
+  // has, here those below 0x7d0. Where the registers come as a block of 32, four of the block stand
   // for it.
   // ---------------------------------------------------------------------
   PROBES_BEGIN
@@ -347,7 +376,18 @@ stl_decode:
     0x3c2, 0x3c3, 0x3c4, 0x400, 0x402, 0x40a, 0x415, 0x41f, 0x480, 0x482, 0x48a, 0x495, \
     0x49f, 0x5c0, 0x5c1, 0x6c0, 0x6c1, 0x700, 0x701, 0x704, 0x705, 0x706, 0x70a, 0x710, \
     0x711, 0x712, 0x713, 0x714, 0x715, 0x71a, 0x720, 0x723, 0x72a, 0x735, 0x73f, 0x740, \
-    0x741, 0x742, 0x743, 0x744, 0x780, 0x781, 0x7c2, 0x7c3, 0x7c4, 0x7c5, 0x7c8, 0x7c9, \
+    0x741, 0x742, 0x743, 0x744, 0x780, 0x781, 0x7c2, 0x7c3, 0x7c4, 0x7c5, 0x7c8, 0x7c9
+  csrr a5, \csr
+  .endr
+  PROBES_END
+  jal  t0, stl_decode_end
+STL_PART_END(DECODE, decode, 2)
+
+STL_PART_BEGIN(DECODE, decode, 3)
+  jal  t0, stl_decode_begin
+
+  PROBES_BEGIN
+  .irp csr, \
     0x7d0, 0x7d1, 0x7e0, 0x7e1, 0x800, 0x802, 0x80a, 0x815, 0x81f, 0x880, 0x882, 0x88a, \
     0x895, 0x89f, 0x900, 0x902, 0x90a, 0x915, 0x91f, 0x980, 0x982, 0x98a, 0x995, 0x99f, \
     0xa00, 0xa02, 0xa0a, 0xa15, 0xa1f, 0xa80, 0xa82, 0xa8a, 0xa95, 0xa9f, 0xb01, 0xb20, \
@@ -364,9 +404,14 @@ stl_decode:
   csrr a5, \csr
   .endr
   PROBES_END
+  jal  t0, stl_decode_end
+STL_PART_END(DECODE, decode, 3)
+
+STL_PART_BEGIN(DECODE, decode, 4)
+  jal  t0, stl_decode_begin
 
   // ---------------------------------------------------------------------
-  // 5. 16-bit encodings
+  // 16-bit encodings
   // ---------------------------------------------------------------------
   PROBES_BEGIN
   // Bits 1 and 0 are 00: 16 bits of zeros and c.addi4spn with no constant;
@@ -407,7 +452,7 @@ stl_decode:
   PROBES_END
 
   // ---------------------------------------------------------------------
-  // 6. fence and fence.i
+  // fence and fence.i
   //
   // Both are valid. fence does nothing in a core with one hart and no
   // cache; fence.i makes the core fetch what follows once more.
@@ -427,7 +472,7 @@ stl_decode:
   SIG_ACC a0, a4, a1
 
   // ---------------------------------------------------------------------
-  // 7. Not counted
+  // Not counted
   //
   // minstret counts the instructions that are completed. One that traps is
   // not: over a row of them the counter advances by the instructions of the
@@ -458,21 +503,5 @@ stl_decode:
   csrw minstret, t1
   csrw minstreth, t2
   csrw mcountinhibit, t0
-
-  lw   a5, 24(a2)
-  csrw mtvec, a5
-  lw   a5, 20(a2)
-  csrw CSR_CPUCTRLSTS, a5
-  lw   a5, 16(a2)
-  csrw mtval, a5
-  lw   a5, 12(a2)
-  csrw mcause, a5
-  lw   a5, 8(a2)
-  csrw mepc, a5
-  lw   a5, 4(a2)
-  csrw mie, a5
-  lw   a5, 0(a2)
-  csrw mstatus, a5
-
-  STL_RETURN STL_ID_DECODE, STL_EXPECTED_DECODE
-  .size stl_decode, . - stl_decode
+  jal  t0, stl_decode_end
+STL_PART_END(DECODE, decode, 4)

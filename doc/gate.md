@@ -32,16 +32,16 @@ seconds, the simulators four to seven minutes, and the campaign about 25
 minutes on a machine with 48 cores. The simulators take 1 GB, the groups'
 netlists 230 MB.
 
-For the library as it is (162,066 cycles):
+For the library as it is (162,305 cycles):
 
 | | faults | detected | |
 | --- | --- | --- | --- |
-| all faults | 113,240 | 101,665 | 89.78 % |
-| without the 5,281 waived | 107,959 | 101,665 | 94.17 % |
-| all faults, judged by the monitor | 113,240 | 101,790 | 89.89 % |
+| all faults | 113,240 | 101,765 | 89.87 % |
+| without the 5,281 waived | 107,959 | 101,765 | 94.26 % |
+| all faults, judged by the monitor | 113,240 | 101,792 | 89.89 % |
 
-The same program in the RTL flow detects 56.45 % of 51,224 faults, and
-75.96 % of those that are not waived. The two do not contradict
+The same program in the RTL flow detects 56.52 % of 51,224 faults, and
+76.06 % of those that are not waived. The two do not contradict
 each other: a quarter of the RTL's fault list has no hardware behind it or
 counts a net several times, and three quarters of the netlist's faults are in
 logic the RTL has no signal for, most of which the tests exercise well.

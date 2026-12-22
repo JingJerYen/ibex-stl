@@ -2,16 +2,16 @@
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-// A check of the library, not a part of it: does every test leave the
-// caller's state as it found it?
+// A check of the library, not a part of it: does every part of every test
+// leave the caller's state as it found it?
 //
-// Each test is called twice, the second time with every bit of the caller's
-// state the other way round and with the tests in the opposite order. Around
+// Each part is called twice, the second time with every bit of the caller's
+// state the other way round and with the parts in the opposite order. Around
 // a call, this program
-//   - fills the library's memory (.stl_data) with a pattern, so that no test
-//     can rely on what was there, on a start-up code or on another test;
+//   - fills the library's memory (.stl_data) with a pattern, so that no part
+//     can rely on what was there, on a start-up code or on another part;
 //   - gives the callee-saved registers, gp and tp values of their own, and
-//     the control and status registers a test may touch as well;
+//     the control and status registers a part may touch as well;
 //   - has the testbench report every write to the RAM outside .stl_data (the
 //     write guard), which covers the stack;
 //   - and afterwards compares: the registers, the stack pointer, the control
@@ -19,11 +19,12 @@
 //     caller was in) and the flow counter.
 //
 // The counters are compared exactly in the round that has them stopped. In
-// the other round they run, and must have gone forward by no more than a test
+// the other round they run, and must have gone forward by no more than a part
 // can take.
 //
 // The first difference ends the run as a failure with
-//   signature = test << 16 | round << 8 | what differed (ITEM_ below)
+//   signature = number of the part << 16 | round << 8 | what differed
+// where the number is STL_PART(TEST, n) and what differed is an ITEM_ below.
 // `make golden` runs this and wants a pass without a line from the guard.
 
 #include "stl.h"
@@ -32,11 +33,25 @@
 
   .option norvc
 
-#define ITEM_RESULT 0x01   // the test did not return STL_PASS
-#define ITEM_FLOW   0x02   // the flow counter did not move by the test's step
+#define ITEM_RESULT 0x01   // the part did not return STL_PASS
+#define ITEM_FLOW   0x02   // the flow counter did not move by the part's step
 #define ITEM_SP     0x03
 #define ITEM_REG    0x40   // + number of the register (x3 is gp, x8 is s0 ...)
 #define ITEM_CSR    0x80   // + index in the list at check_csr_read
+
+// The list of the parts, in the order of stl_config.h.
+#define PART_FUNCTION 0
+#define PART_ID 4
+#define PART_FLOW_STEP 8
+#define PART_SIZE 12
+#define ENTRY(TEST, test, n) \
+  .word stl_##test##_##n, STL_PART(TEST, n), STL_FLOW_STEP(STL_PART(TEST, n));
+
+  .section .rodata
+  .balign 4
+check_parts:
+  STL_PARTS(ENTRY)
+check_parts_end:
 
 // The calling convention's saved registers, and gp and tp, which a library
 // has no business changing. `m` gets the name and the number.
@@ -70,15 +85,18 @@
   bne  \reg, t0, check_fail
 .endm
 
-// One call of one test. a1 holds test << 16 | round << 8 for the report.
+// One call of the part that check_next points to in the list of them. a1 holds
+// the number of the part and the round for the report.
 //
-//   inv       0 or 0xffffffff: the round
+//   round     0 or 1
+//   inv       0 or 0xffffffff, the same
 //   mstatus, mie, counteren, inhibit, counter_hi, counter_lo
 //             the caller's state in this round
-.macro CHECK_TEST fn, id, round, inv, vectors, mstatus, mie, counteren, inhibit, counter_hi, counter_lo
-  li   a1, (\id << 16) | (\round << 8)
+.macro CHECK_PART round, inv, vectors, mstatus, mie, counteren, inhibit, counter_hi, counter_lo
+  la   t0, check_next
+  lw   t0, 0(t0)
+  lw   t1, PART_ID(t0)
   li   t0, STL_CTRL_BASE
-  li   t1, \id
   sw   t1, STL_REG_TEST_ID(t0)
 
   // The library's memory holds anything.
@@ -135,12 +153,19 @@
   sw   t1, STL_REG_GUARD_LO(t0)
   la   t1, _stl_data_end
   sw   t1, STL_REG_GUARD_HI(t0)
-  jal  ra, \fn
+  la   t0, check_next
+  lw   t0, 0(t0)
+  lw   t0, PART_FUNCTION(t0)
+  jalr ra, 0(t0)
   li   t0, STL_CTRL_BASE
   sw   zero, STL_REG_GUARD_HI(t0)
   sw   a0, STL_REG_TEST_SIG(t0)
 
-  li   a1, (\id << 16) | (\round << 8)
+  la   t0, check_next
+  lw   t0, 0(t0)
+  lw   a1, PART_ID(t0)
+  slli a1, a1, 16
+  ori  a1, a1, \round << 8
   addi t1, a0, 0
   li   a0, ITEM_RESULT
   bnez t1, check_fail
@@ -154,7 +179,9 @@
   la   t0, check_flow
   lw   t0, 0(t0)
   sub  t1, t1, t0
-  li   t0, STL_FLOW_STEP(\id)
+  la   t0, check_next
+  lw   t0, 0(t0)
+  lw   t0, PART_FLOW_STEP(t0)
   li   a0, ITEM_FLOW
   bne  t1, t0, check_fail
 
@@ -164,23 +191,13 @@
   jal  ra, check_csr_compare
 .endm
 
-// The two rounds.
-.macro ROUND_0 fn, id
-  CHECK_TEST \fn, \id, 0, 0x00000000, check_vectors_0, 0x00201880, 0x7fff0888, 5, 0, \
-             0x5a5a5a5a, 0x00001000
-.endm
-
-// mstatus: return to user mode, MPRV set; the counters stopped.
-.macro ROUND_1 fn, id
-  CHECK_TEST \fn, \id, 1, 0xffffffff, check_vectors_1, 0x00020000, 0x00000000, 0, 5, \
-             0xa5a5a5a5, 0xfffff000
-.endm
-
   .section .bss
   .balign 4
 check_sp:
   .space 4
 check_flow:
+  .space 4
+check_next:
   .space 4
 #ifdef STL_CFG_PMP
 #define NUM_CSRS (11 + 21)
@@ -221,7 +238,7 @@ check_trap:
 1:
   j    1b
 
-// a0 = what differed, a1 = test and round.
+// a0 = what differed, a1 = part and round.
 check_fail:
   or   a0, a0, a1
   li   t0, STL_CTRL_BASE
@@ -312,48 +329,46 @@ main:
   li   t1, STL_STATUS_INJECT_START
   sw   t1, STL_REG_STATUS(t0)
 
-  ROUND_0 stl_regfile, STL_ID_REGFILE
-  ROUND_0 stl_alu, STL_ID_ALU
-  ROUND_0 stl_muldiv, STL_ID_MULDIV
-  ROUND_0 stl_csr, STL_ID_CSR
-  ROUND_0 stl_trap, STL_ID_TRAP
-  ROUND_0 stl_irq, STL_ID_IRQ
-  ROUND_0 stl_loadstore, STL_ID_LOADSTORE
-  ROUND_0 stl_branch, STL_ID_BRANCH
-  ROUND_0 stl_decode, STL_ID_DECODE
-#if defined(STL_CFG_ZCB) || defined(STL_CFG_ZCMP)
-  ROUND_0 stl_zc, STL_ID_ZC
-#endif
-#ifdef STL_CFG_PMP
-  ROUND_0 stl_pmp, STL_ID_PMP
+  // Round 0, from the first part to the last.
+  la   t0, check_parts
+round_0:
+  la   t1, check_next
+  sw   t0, 0(t1)
+  CHECK_PART 0, 0x00000000, check_vectors_0, 0x00201880, 0x7fff0888, 5, 0, \
+             0x5a5a5a5a, 0x00001000
+  la   t0, check_next
+  lw   t0, 0(t0)
+  addi t0, t0, PART_SIZE
+  la   t1, check_parts_end
+  bltu t0, t1, round_0
 
-  // With an entry of the application locked, as mseccfg.RLB lets it be undone.
+  // Round 1, from the last one to the first. mstatus: return to user mode,
+  // MPRV set; the counters stopped.
+round_1:
+  addi t0, t0, -PART_SIZE
+  la   t1, check_next
+  sw   t0, 0(t1)
+#ifdef STL_CFG_PMP
+  // The PMP test finds an entry of the application locked, with mseccfg.RLB
+  // set, which lets it be undone.
+  lw   t1, PART_ID(t0)
+  srli t1, t1, 8
+  li   t2, STL_ID_PMP
   csrwi 0x747, 4
   li   t0, 0x1c150d98
   csrw pmpcfg2, t0
-  ROUND_1 stl_pmp, STL_ID_PMP
+  beq  t1, t2, 1f
   li   t0, 0x1c150d18
   csrw pmpcfg2, t0
   csrwi 0x747, 0
+1:
 #endif
-#ifdef STL_CFG_BITMANIP
-  ROUND_0 stl_bitmanip, STL_ID_BITMANIP
-
-  ROUND_1 stl_bitmanip, STL_ID_BITMANIP
-#endif
-
-#if defined(STL_CFG_ZCB) || defined(STL_CFG_ZCMP)
-  ROUND_1 stl_zc, STL_ID_ZC
-#endif
-  ROUND_1 stl_decode, STL_ID_DECODE
-  ROUND_1 stl_branch, STL_ID_BRANCH
-  ROUND_1 stl_loadstore, STL_ID_LOADSTORE
-  ROUND_1 stl_irq, STL_ID_IRQ
-  ROUND_1 stl_trap, STL_ID_TRAP
-  ROUND_1 stl_csr, STL_ID_CSR
-  ROUND_1 stl_muldiv, STL_ID_MULDIV
-  ROUND_1 stl_alu, STL_ID_ALU
-  ROUND_1 stl_regfile, STL_ID_REGFILE
+  CHECK_PART 1, 0xffffffff, check_vectors_1, 0x00020000, 0x00000000, 0, 5, \
+             0xa5a5a5a5, 0xfffff000
+  la   t0, check_next
+  lw   t0, 0(t0)
+  la   t1, check_parts
+  bltu t1, t0, round_1
 
   li   t0, STL_CTRL_BASE
   sw   zero, STL_REG_SIGNATURE(t0)

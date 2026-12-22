@@ -4,7 +4,7 @@
 
 // Load and store test.
 //
-//   uint32_t stl_loadstore(void);   STL_PASS, or what differs in the signature
+//   uint32_t stl_loadstore_0(void);   STL_PASS, or what differs in the signature
 //
 // Everything is done on a few words of the test's own:
 //   1. Words with patterns, written and read back: the data paths.
@@ -86,10 +86,7 @@ stl_loadstore_far:
   .size stl_loadstore_far, . - stl_loadstore_far
 
   .section .text
-  .globl stl_loadstore
-  .type stl_loadstore, @function
-stl_loadstore:
-  STL_ENTER STL_ID_LOADSTORE
+STL_PART_BEGIN(LOADSTORE, loadstore, 0)
 
   li   a0, 0                       // signature
   la   a5, stl_loadstore_data
@@ -272,5 +269,4 @@ stl_loadstore:
   lh   a4, 11(t0)
   SIG_ACC a0, a4, a1
 
-  STL_RETURN STL_ID_LOADSTORE, STL_EXPECTED_LOADSTORE
-  .size stl_loadstore, . - stl_loadstore
+STL_PART_END(LOADSTORE, loadstore, 0)
