@@ -105,6 +105,20 @@ bit folded in twice, 32 steps apart, cancels itself. A march over 16 registers
 with two reads each is exactly 32 steps long, and faults did slip through that
 way.
 
+Written out wherever it is used, the step is five instructions, and it once
+made up two fifths of the library's code. `stl_csr`, `stl_loadstore` and
+`stl_trap` therefore have it once each, as a routine that is called with a
+register other than `ra` for the return address. `stl_regfile` has one for each
+of its halves, and makes one step for the two reads of a register: the first
+value goes into the signature before the step and the second after it, so the
+same wrong value from both read ports does not cancel itself. In `small` this
+took 12 KB off the code, for 2,400 cycles more and 11 faults fewer of the
+101,663 detected on the gate netlist. The other tests have the step written
+out. `stl_alu` runs it for every result of every pair of operands, and with a
+call its parts would be longer than a part may be; `stl_branch` uses it in
+`.stl_far`, and a call back from there would limit how far away that section
+can be.
+
 A signature must be the same wherever the library is linked and whoever
 assembles it. So:
 
@@ -149,8 +163,8 @@ linker script, `sw/stl_check/alternate_layout.ld`, that has the code, the data,
 pointer or the address of its data, fails there; in the place it was written
 for it passes, since the expected values were made in that place.
 
-What does change with the place is how long the tests take: 82,582 cycles
-or 83,056 for all of them, depending on which half of a word the code starts
+What does change with the place is how long the tests take: 84,991 cycles
+or 85,465 for all of them, depending on which half of a word the code starts
 in. And what a fault campaign finds: a fault in an address bit shows only
 where the address has the other value.
 
@@ -375,10 +389,13 @@ netlist:
 | --- | ---: | ---: | ---: | ---: |
 | | cycles | DC | cycles | DC |
 | with all first operands | 162,305 | 94.26 % | 177,580 | 93.88 % |
-| as it is | 82,582 | 94.17 % | 104,689 | 93.70 % |
+| with fewer first operands | 82,582 | 94.17 % | 104,689 | 93.70 % |
 
 Most of what is no longer detected is in the multiplier. The netlist is a generic
 one: where synthesis builds another multiplier, the difference may be another.
+Both rows are from before the signature step became a routine in some of the
+tests (see [How a test decides](#how-a-test-decides)); as it is, the library
+takes 84,991 and 107,298 cycles, for 94.16 % and 93.70 %.
 
 **`stl_csr`** does four things. The registers that hold a constant in this
 configuration are read, the writable ones after an attempt to write them. The
@@ -513,7 +530,7 @@ Cycles on the testbench, on a fault-free core, with no bus waits:
 
 | parts | what | `small` | `maxperf` | `maxperf-pmp` | `-bmbalanced` | `-bmfull` |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `stl_regfile_0` | the whole register file | 3,082 | 3,029 | 3,029 | 3,029 | 3,029 |
+| `stl_regfile_0` | the whole register file | 2,646 | 2,593 | 2,593 | 2,593 | 2,593 |
 | `stl_alu_0`, `_1` | pairs of operands | 4,470 | 4,219 | 4,219 | 4,219 | 4,219 |
 | `stl_alu_2` | the forms with a constant, the 16-bit forms | 519 | 507 | 507 | 507 | 507 |
 | `stl_muldiv_0` | multiplications | 3,667 | 2,863 | 2,863 | 2,863 | 2,863 |
@@ -525,10 +542,10 @@ Cycles on the testbench, on a fault-free core, with no bus waits:
 | `stl_csr_3` to `_5` | `mcycle` counts | 3,852 | 3,815 | 3,815 | 3,815 | 3,815 |
 | `stl_csr_6` | how long an instruction takes | 3,235 | 3,211 | 3,211 | 3,211 | 3,211 |
 | `stl_csr_7` | one register among the others | 1,023 | 1,007 | 1,007 | 1,007 | 1,007 |
-| `stl_trap_0` | exceptions of the core | 2,842 | 2,822 | 2,678 | 2,678 | 2,678 |
-| `stl_trap_1` | bus errors | 2,403 | 2,851 | 2,851 | 2,851 | 2,851 |
+| `stl_trap_0` | exceptions of the core | 3,966 | 3,946 | 3,730 | 3,730 | 3,730 |
+| `stl_trap_1` | bus errors | 3,351 | 3,999 | 3,999 | 3,999 | 3,999 |
 | `stl_irq_0` | interrupts | 4,082 | 3,926 | 3,926 | 3,926 | 3,926 |
-| `stl_loadstore_0` | loads and stores | 2,061 | 1,666 | 1,666 | 1,666 | 1,666 |
+| `stl_loadstore_0` | loads and stores | 2,834 | 2,439 | 2,439 | 2,439 | 2,439 |
 | `stl_branch_0` | jumps and branches | 572 | 544 | 544 | 544 | 544 |
 | `stl_decode_0` | major opcodes, privileged instructions | 3,990 | 3,971 | 3,971 | 3,971 | 3,971 |
 | `stl_decode_1` | function codes | 3,530 | 3,511 | 3,511 | 4,771 | 4,471 |
@@ -546,7 +563,7 @@ Cycles on the testbench, on a fault-free core, with no bus waits:
 | `stl_bitmanip_0` to `_3` | the operand table | - | - | - | 3,112 | 4,312 |
 | `stl_bitmanip_4`, `_5` | irregular pairs; the forms with a constant | - | - | - | 2,500 | 3,460 |
 | **number of parts** | | 26 | 34 | 80 | 86 | 86 |
-| **the whole run** | | 82,582 | 104,689 | 282,761 | 300,525 | 306,345 |
+| **the whole run** | | 84,991 | 107,298 | 282,909 | 302,856 | 308,676 |
 
 The last two columns are `maxperf-pmp-bmbalanced` and `maxperf-pmp-bmfull`.
 Where a row has several parts, the number is that of the longest. It is the time
@@ -565,9 +582,9 @@ Dividing the tests costs time and code: a part has to begin and end, and one tha
 takes over the trap vector or the PMP puts the application's values aside and
 back.
 
-Code and constants, in bytes: `stl_regfile` 11,736, `stl_alu` 2,716, `stl_muldiv`
-1,308, `stl_csr` 8,684, `stl_trap` 5,376, `stl_irq` 2,304, `stl_loadstore` 5,964,
-`stl_branch` 2,408, `stl_decode` 4,096, `stl_zc` 7,852, `stl_pmp` 19,456 and
+Code and constants, in bytes: `stl_regfile` 3,928, `stl_alu` 2,716, `stl_muldiv`
+1,308, `stl_csr` 8,684, `stl_trap` 3,840, `stl_irq` 2,304, `stl_loadstore` 3,060,
+`stl_branch` 2,576, `stl_decode` 4,096, `stl_zc` 7,852, `stl_pmp` 19,472 and
 `stl_bitmanip` 3,128. That is in `maxperf-pmp`, for `stl_bitmanip` in
 `maxperf-pmp-bmfull`, before the linker makes some instructions shorter, and with
 the vector tables and their alignment; in the other configurations a test differs

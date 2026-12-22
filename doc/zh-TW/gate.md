@@ -24,14 +24,14 @@ Yosys 把 `tb/stl_core.sv` 對映到它自己的通用邏輯閘。
 
 使用 Yosys 0.68 時，核心有 16,977 個 cell，其中 1,991 個是 flip-flop、一個是 latch；共 56,620 個接腳，也就是 113,240 個 fault，分成 111 個 group。在 48 核的機器上，合成需要十秒，編譯模擬器需要四到七分鐘，campaign 約需十一分鐘。模擬器佔 1 GB，各 group 的 netlist 佔 230 MB。
 
-以目前的函式庫（82,582 cycles）：
+以目前的函式庫（84,991 cycles）：
 
 | | fault 數 | 偵測到 | |
 | --- | --- | --- | --- |
-| 所有 fault | 113,240 | 101,663 | 89.78 % |
-| 扣除已 waive 的 5,281 個 | 107,959 | 101,663 | 94.17 % |
+| 所有 fault | 113,240 | 101,652 | 89.77 % |
+| 扣除已 waive 的 5,281 個 | 107,959 | 101,652 | 94.16 % |
 
-同一個程式在 RTL flow 中偵測到 51,224 個 fault 的 56.52 %，也就是未 waive 的 fault 的 76.06 %。兩者並不矛盾：RTL 的 fault list 有四分之一沒有對應的硬體，或把同一個 net 計算了好幾次；而 netlist 的 fault 有四分之三位於 RTL 中沒有 signal 的邏輯，其中大部分都被測試充分執行到。
+同一個程式在 RTL flow 中偵測到 51,224 個 fault 的 56.53 %，也就是未 waive 的 fault 的 76.07 %。兩者並不矛盾：RTL 的 fault list 有四分之一沒有對應的硬體，或把同一個 net 計算了好幾次；而 netlist 的 fault 有四分之三位於 RTL 中沒有 signal 的邏輯，其中大部分都被測試充分執行到。
 
 函式庫對永久性 fault 的診斷涵蓋率（DC）應取第二列的數字，[原因](https://github.com/JingJerYen/faultgrade/blob/main/doc/zh-TW/gate.md#該採用哪個數字)見 faultgrade 的文件。它以 [assumptions.md](assumptions.md) 對系統的要求為前提，其中包括 debug 是關閉的。
 
@@ -39,7 +39,7 @@ Yosys 把 `tb/stl_core.sv` 對映到它自己的通用邏輯閘。
 
 ## 兩種 flow 的對照
 
-flip-flop 輸出接腳 stuck，相當於 RTL 中該暫存器 bit 的 fault，前提是 RTL 的 fault 位於暫存器本身，而不是它複製過去的 port。這類 fault 中有 3,810 個的名稱也出現在 RTL fault list，其中 3,655 個在兩邊的結果、最後一個 cycle 與 signature 都相同。其餘 155 個中，64 個是同一編號對應到不同的 bit（宣告為 `[31:8]` 與 `[31:1]` 的暫存器；編號校正後也相同），50 個是 RTL 有兩份、合成只有一份的指令暫存器，9 個屬於重新編碼的狀態機。最後 32 個在 `instr_expanded_id_o` 上，沒有追查原因。
+flip-flop 輸出接腳 stuck，相當於 RTL 中該暫存器 bit 的 fault，前提是 RTL 的 fault 位於暫存器本身，而不是它複製過去的 port。這類 fault 中有 3,810 個的名稱也出現在 RTL fault list，其中 3,646 個在兩邊的結果、最後一個 cycle 與 signature 都相同。其餘 164 個中，74 個是同一編號對應到不同的 bit（宣告為 `[31:8]` 與 `[31:1]` 的暫存器；編號校正後也相同），49 個是 RTL 有兩份、合成只有一份的指令暫存器，9 個屬於重新編碼的狀態機。最後 32 個在 `instr_expanded_id_o` 上，沒有追查原因。
 
 ## 速度
 

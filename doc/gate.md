@@ -34,15 +34,15 @@ seconds, the simulators four to seven minutes, and the campaign about eleven
 minutes on a machine with 48 cores. The simulators take 1 GB, the groups'
 netlists 230 MB.
 
-For the library as it is (82,582 cycles):
+For the library as it is (84,991 cycles):
 
 | | faults | detected | |
 | --- | --- | --- | --- |
-| all faults | 113,240 | 101,663 | 89.78 % |
-| without the 5,281 waived | 107,959 | 101,663 | 94.17 % |
+| all faults | 113,240 | 101,652 | 89.77 % |
+| without the 5,281 waived | 107,959 | 101,652 | 94.16 % |
 
-The same program in the RTL flow detects 56.52 % of 51,224 faults, and
-76.06 % of those that are not waived. The two do not contradict
+The same program in the RTL flow detects 56.53 % of 51,224 faults, and
+76.07 % of those that are not waived. The two do not contradict
 each other: a quarter of the RTL's fault list has no hardware behind it or
 counts a net several times, and three quarters of the netlist's faults are in
 logic the RTL has no signal for, most of which the tests exercise well.
@@ -65,10 +65,10 @@ buffer nothing is waived.
 
 The output pin of a flop stuck is the fault on the register's bit in the RTL,
 where the RTL fault is on the register itself and not on a port it is copied
-to. For 3,655 of the 3,810 such faults whose name is also in the RTL fault
+to. For 3,646 of the 3,810 such faults whose name is also in the RTL fault
 list, the two runs are the same in result, last cycle and signature. Of the
-other 155, 64 are a different bit under the same number (registers declared
-`[31:8]` and `[31:1]`; with the numbers set right they are the same too), 50 are
+other 164, 74 are a different bit under the same number (registers declared
+`[31:8]` and `[31:1]`; with the numbers set right they are the same too), 49 are
 the instruction register, which the RTL has twice and synthesis once, and 9
 belong to the re-encoded state machines. The last 32, on
 `instr_expanded_id_o`, were not traced.

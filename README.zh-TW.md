@@ -16,8 +16,8 @@
 
 | config | fault 總數 | safe（已 waive） | 剩餘 | 偵測到 | DC |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `small` | 113,240 | 5,281 | 107,959 | 101,663 | **94.17 %** |
-| `maxperf` | 140,688 | 4,656 | 136,032 | 127,461 | **93.70 %** |
+| `small` | 113,240 | 5,281 | 107,959 | 101,652 | **94.16 %** |
+| `maxperf` | 140,688 | 4,656 | 136,032 | 127,466 | **93.70 %** |
 
 DC = 偵測到 / 剩餘，也就是不計入 safe fault。只有在分析證明某個 fault 沒有任何影響時才會 waive，沒有任何一個是人工 waive 的。`maxperf-pmp*` 各 config 尚未跑過 gate-level campaign。細節見 [doc/zh-TW/gate.md](doc/zh-TW/gate.md)，成立的前提見 [doc/zh-TW/assumptions.md](doc/zh-TW/assumptions.md)。
 
@@ -25,22 +25,22 @@ DC = 偵測到 / 剩餘，也就是不計入 safe fault。只有在分析證明�
 
 | | `small` | | `maxperf` | |
 | --- | ---: | ---: | ---: | ---: |
-| 函式庫：測試回傳失敗 | 81,588 | 80.3 % | 104,831 | 82.2 % |
-| trap handler：非預期的 trap | 9,969 | 9.8 % | 12,045 | 9.4 % |
-| watchdog：時限內沒有結果 | 9,178 | 9.0 % | 9,539 | 7.5 % |
-| 系統：執行結束，但沒有有效的結果 | 928 | 0.9 % | 1,046 | 0.8 % |
+| 函式庫：測試回傳失敗 | 81,069 | 79.8 % | 104,445 | 81.9 % |
+| trap handler：非預期的 trap | 10,011 | 9.8 % | 11,901 | 9.3 % |
+| watchdog：時限內沒有結果 | 9,648 | 9.5 % | 10,094 | 7.9 % |
+| 系統：執行結束，但沒有有效的結果 | 924 | 0.9 % | 1,026 | 0.8 % |
 
-trap 之中分別有 6,943 與 8,347 個是 bus error，數量取決於記憶體配置：testbench 對 1 MiB RAM 與控制區塊以外的所有位址都回 bus error。
+trap 之中分別有 6,913 與 7,943 個是 bus error，數量取決於記憶體配置：testbench 對 1 MiB RAM 與控制區塊以外的所有位址都回 bus error。
 
 ### 大小與執行時間
 
 | config | 核心 | 程式與常數 | `.stl_far` | `.stl_data`（RAM） | 段數 | cycles | 最長一段 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `small` | RV32IMC | 44,260 | 184 | 200 | 26 | 82,582 | 4,706 |
-| `maxperf` | 加上 Zcb、Zcmp、write-back stage、branch target ALU、單週期乘法器 | 52,624 | 184 | 368 | 34 | 104,689 | 4,531 |
-| `maxperf-pmp` | 再加上 PMP，16 個 entry | 71,824 | 192 | 504 | 80 | 282,761 | 4,841 |
-| `maxperf-pmp-bmbalanced` | 再加上 Zba、Zbb、Zbs | 75,228 | 192 | 504 | 86 | 300,525 | 4,841 |
-| `maxperf-pmp-bmfull` | 再加上 Zbc、Zbkb、Zbkx | 75,228 | 192 | 504 | 86 | 306,345 | 4,841 |
+| `small` | RV32IMC | 31,972 | 184 | 200 | 26 | 84,991 | 4,706 |
+| `maxperf` | 加上 Zcb、Zcmp、write-back stage、branch target ALU、單週期乘法器 | 40,336 | 184 | 368 | 34 | 107,298 | 4,531 |
+| `maxperf-pmp` | 再加上 PMP，16 個 entry | 59,792 | 192 | 504 | 80 | 282,909 | 4,841 |
+| `maxperf-pmp-bmbalanced` | 再加上 Zba、Zbb、Zbs | 63,196 | 192 | 504 | 86 | 302,856 | 4,841 |
+| `maxperf-pmp-bmfull` | 再加上 Zbc、Zbkb、Zbkx | 63,196 | 192 | 504 | 86 | 308,676 | 4,841 |
 
 大小以 byte 計，只算函式庫本身。cycles 是在無 fault 的核心上跑完所有測試的時間，記憶體不會讓核心等待；「最長一段」就是中斷最久可能要等多久。測試完全不使用 stack。各段的數字見 [doc/zh-TW/library.md](doc/zh-TW/library.md#大小與執行時間)。
 

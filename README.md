@@ -20,8 +20,8 @@ Stuck-at faults on the pins of a generic Yosys gate netlist:
 
 | configuration | faults | safe (waived) | remaining | detected | DC |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `small` | 113,240 | 5,281 | 107,959 | 101,663 | **94.17 %** |
-| `maxperf` | 140,688 | 4,656 | 136,032 | 127,461 | **93.70 %** |
+| `small` | 113,240 | 5,281 | 107,959 | 101,652 | **94.16 %** |
+| `maxperf` | 140,688 | 4,656 | 136,032 | 127,466 | **93.70 %** |
 
 DC = detected / remaining, so safe faults are excluded. A fault is waived only
 when the analysis proves that it has no effect; none is waived by hand. The
@@ -33,12 +33,12 @@ What detects them, as a share of the detected faults:
 
 | | `small` | | `maxperf` | |
 | --- | ---: | ---: | ---: | ---: |
-| the library: a test returns a failure | 81,588 | 80.3 % | 104,831 | 82.2 % |
-| the trap handler: an unexpected trap | 9,969 | 9.8 % | 12,045 | 9.4 % |
-| the watchdog: no result in time | 9,178 | 9.0 % | 9,539 | 7.5 % |
-| the system: an end without a valid result | 928 | 0.9 % | 1,046 | 0.8 % |
+| the library: a test returns a failure | 81,069 | 79.8 % | 104,445 | 81.9 % |
+| the trap handler: an unexpected trap | 10,011 | 9.8 % | 11,901 | 9.3 % |
+| the watchdog: no result in time | 9,648 | 9.5 % | 10,094 | 7.9 % |
+| the system: an end without a valid result | 924 | 0.9 % | 1,026 | 0.8 % |
 
-6,943 and 8,347 of the traps are bus errors. Their number depends on the memory
+6,913 and 7,943 of the traps are bus errors. Their number depends on the memory
 map: the testbench answers every address outside its 1 MiB of RAM and its
 control block with one.
 
@@ -46,11 +46,11 @@ control block with one.
 
 | configuration | core | code and constants | `.stl_far` | `.stl_data` (RAM) | parts | cycles | longest part |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `small` | RV32IMC | 44,260 | 184 | 200 | 26 | 82,582 | 4,706 |
-| `maxperf` | + Zcb, Zcmp, write-back stage, branch target ALU, single-cycle multiplier | 52,624 | 184 | 368 | 34 | 104,689 | 4,531 |
-| `maxperf-pmp` | + PMP, 16 entries | 71,824 | 192 | 504 | 80 | 282,761 | 4,841 |
-| `maxperf-pmp-bmbalanced` | + Zba, Zbb, Zbs | 75,228 | 192 | 504 | 86 | 300,525 | 4,841 |
-| `maxperf-pmp-bmfull` | + Zbc, Zbkb, Zbkx | 75,228 | 192 | 504 | 86 | 306,345 | 4,841 |
+| `small` | RV32IMC | 31,972 | 184 | 200 | 26 | 84,991 | 4,706 |
+| `maxperf` | + Zcb, Zcmp, write-back stage, branch target ALU, single-cycle multiplier | 40,336 | 184 | 368 | 34 | 107,298 | 4,531 |
+| `maxperf-pmp` | + PMP, 16 entries | 59,792 | 192 | 504 | 80 | 282,909 | 4,841 |
+| `maxperf-pmp-bmbalanced` | + Zba, Zbb, Zbs | 63,196 | 192 | 504 | 86 | 302,856 | 4,841 |
+| `maxperf-pmp-bmfull` | + Zbc, Zbkb, Zbkx | 63,196 | 192 | 504 | 86 | 308,676 | 4,841 |
 
 Sizes in bytes, for the library alone. Cycles are for all tests on a fault-free
 core, with a memory that never waits; the longest part is how long an interrupt
