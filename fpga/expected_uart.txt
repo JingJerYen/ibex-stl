@@ -1,0 +1,120 @@
+
+ibex-stl: 26 parts, 4 runs
+
+run 1: the memory answers at once
+stl_regfile_0    id 0x0100  result 0x00000000  cycles   3000  PASS
+stl_alu_0        id 0x0200  result 0x00000000  cycles   4703  PASS
+stl_alu_1        id 0x0201  result 0x00000000  cycles   4703  PASS
+stl_alu_2        id 0x0202  result 0x00000000  cycles    517  PASS
+stl_muldiv_0     id 0x0300  result 0x00000000  cycles   3664  PASS
+stl_muldiv_1     id 0x0301  result 0x00000000  cycles   3709  PASS
+stl_muldiv_2     id 0x0302  result 0x00000000  cycles   3703  PASS
+stl_muldiv_3     id 0x0303  result 0x00000000  cycles   1923  PASS
+stl_csr_0        id 0x0400  result 0x00000000  cycles   3903  PASS
+stl_csr_1        id 0x0401  result 0x00000000  cycles   2713  PASS
+stl_csr_2        id 0x0402  result 0x00000000  cycles   4121  PASS
+stl_csr_3        id 0x0403  result 0x00000000  cycles   3848  PASS
+stl_csr_4        id 0x0404  result 0x00000000  cycles   3849  PASS
+stl_csr_5        id 0x0405  result 0x00000000  cycles   3679  PASS
+stl_csr_6        id 0x0406  result 0x00000000  cycles   3232  PASS
+stl_csr_7        id 0x0407  result 0x00000000  cycles   1020  PASS
+stl_trap_0       id 0x0500  result 0x00000000  cycles   2839  PASS
+stl_trap_1       id 0x0501  result 0x00000000  cycles   2400  PASS
+stl_irq_0        id 0x0600  result 0x00000000  cycles   4079  PASS
+stl_loadstore_0  id 0x0700  result 0x00000000  cycles   2058  PASS
+stl_branch_0     id 0x0800  result 0x00000000  cycles    569  PASS
+stl_decode_0     id 0x0900  result 0x00000000  cycles   3987  PASS
+stl_decode_1     id 0x0901  result 0x00000000  cycles   3527  PASS
+stl_decode_2     id 0x0902  result 0x00000000  cycles   4457  PASS
+stl_decode_3     id 0x0903  result 0x00000000  cycles   4547  PASS
+stl_decode_4     id 0x0904  result 0x00000000  cycles   2131  PASS
+run 1: 0 failed, 82881 cycles
+
+run 2: the memory makes the core wait, seed 1
+stl_regfile_0    id 0x0100  result 0x00000000  cycles   3968  PASS
+stl_alu_0        id 0x0200  result 0x00000000  cycles   6167  PASS
+stl_alu_1        id 0x0201  result 0x00000000  cycles   6188  PASS
+stl_alu_2        id 0x0202  result 0x00000000  cycles    670  PASS
+stl_muldiv_0     id 0x0300  result 0x00000000  cycles   4032  PASS
+stl_muldiv_1     id 0x0301  result 0x00000000  cycles   3811  PASS
+stl_muldiv_2     id 0x0302  result 0x00000000  cycles   3816  PASS
+stl_muldiv_3     id 0x0303  result 0x00000000  cycles   1981  PASS
+stl_csr_0        id 0x0400  result 0x00000000  cycles   5012  PASS
+stl_csr_1        id 0x0401  result 0x00000000  cycles   3417  PASS
+stl_csr_2        id 0x0402  result 0x00000000  cycles   5146  PASS
+stl_csr_3        id 0x0403  result 0x00000000  cycles   4130  PASS
+stl_csr_4        id 0x0404  result 0x00000000  cycles   4130  PASS
+stl_csr_5        id 0x0405  result 0x00000000  cycles   3939  PASS
+stl_csr_6        id 0x0406  result 0x00000000  cycles   3305  PASS
+stl_csr_7        id 0x0407  result 0x00000000  cycles   1317  PASS
+stl_trap_0       id 0x0500  result 0x00000000  cycles   3643  PASS
+stl_trap_1       id 0x0501  result 0x00000000  cycles   3105  PASS
+stl_irq_0        id 0x0600  result 0x00000000  cycles   5040  PASS
+stl_loadstore_0  id 0x0700  result 0x00000000  cycles   2417  PASS
+stl_branch_0     id 0x0800  result 0x00000000  cycles    760  PASS
+stl_decode_0     id 0x0900  result 0x00000000  cycles   5202  PASS
+stl_decode_1     id 0x0901  result 0x00000000  cycles   4587  PASS
+stl_decode_2     id 0x0902  result 0x00000000  cycles   5807  PASS
+stl_decode_3     id 0x0903  result 0x00000000  cycles   5923  PASS
+stl_decode_4     id 0x0904  result 0x00000000  cycles   2762  PASS
+run 2: 0 failed, 100275 cycles
+
+run 3: the memory makes the core wait, seed 9
+stl_regfile_0    id 0x0100  result 0x00000000  cycles   3962  PASS
+stl_alu_0        id 0x0200  result 0x00000000  cycles   6174  PASS
+stl_alu_1        id 0x0201  result 0x00000000  cycles   6174  PASS
+stl_alu_2        id 0x0202  result 0x00000000  cycles    666  PASS
+stl_muldiv_0     id 0x0300  result 0x00000000  cycles   4022  PASS
+stl_muldiv_1     id 0x0301  result 0x00000000  cycles   3814  PASS
+stl_muldiv_2     id 0x0302  result 0x00000000  cycles   3816  PASS
+stl_muldiv_3     id 0x0303  result 0x00000000  cycles   1981  PASS
+stl_csr_0        id 0x0400  result 0x00000000  cycles   4995  PASS
+stl_csr_1        id 0x0401  result 0x00000000  cycles   3414  PASS
+stl_csr_2        id 0x0402  result 0x00000000  cycles   5174  PASS
+stl_csr_3        id 0x0403  result 0x00000000  cycles   4182  PASS
+stl_csr_4        id 0x0404  result 0x00000000  cycles   4182  PASS
+stl_csr_5        id 0x0405  result 0x00000000  cycles   3997  PASS
+stl_csr_6        id 0x0406  result 0x00000000  cycles   3312  PASS
+stl_csr_7        id 0x0407  result 0x00000000  cycles   1277  PASS
+stl_trap_0       id 0x0500  result 0x00000000  cycles   3655  PASS
+stl_trap_1       id 0x0501  result 0x00000000  cycles   3121  PASS
+stl_irq_0        id 0x0600  result 0x00000000  cycles   5037  PASS
+stl_loadstore_0  id 0x0700  result 0x00000000  cycles   2433  PASS
+stl_branch_0     id 0x0800  result 0x00000000  cycles    746  PASS
+stl_decode_0     id 0x0900  result 0x00000000  cycles   5216  PASS
+stl_decode_1     id 0x0901  result 0x00000000  cycles   4621  PASS
+stl_decode_2     id 0x0902  result 0x00000000  cycles   5854  PASS
+stl_decode_3     id 0x0903  result 0x00000000  cycles   5977  PASS
+stl_decode_4     id 0x0904  result 0x00000000  cycles   2758  PASS
+run 3: 0 failed, 100560 cycles
+
+run 4: the memory makes the core wait, seed 31337
+stl_regfile_0    id 0x0100  result 0x00000000  cycles   3949  PASS
+stl_alu_0        id 0x0200  result 0x00000000  cycles   6149  PASS
+stl_alu_1        id 0x0201  result 0x00000000  cycles   6158  PASS
+stl_alu_2        id 0x0202  result 0x00000000  cycles    657  PASS
+stl_muldiv_0     id 0x0300  result 0x00000000  cycles   4023  PASS
+stl_muldiv_1     id 0x0301  result 0x00000000  cycles   3809  PASS
+stl_muldiv_2     id 0x0302  result 0x00000000  cycles   3809  PASS
+stl_muldiv_3     id 0x0303  result 0x00000000  cycles   1962  PASS
+stl_csr_0        id 0x0400  result 0x00000000  cycles   4963  PASS
+stl_csr_1        id 0x0401  result 0x00000000  cycles   3397  PASS
+stl_csr_2        id 0x0402  result 0x00000000  cycles   5139  PASS
+stl_csr_3        id 0x0403  result 0x00000000  cycles   4155  PASS
+stl_csr_4        id 0x0404  result 0x00000000  cycles   4155  PASS
+stl_csr_5        id 0x0405  result 0x00000000  cycles   3968  PASS
+stl_csr_6        id 0x0406  result 0x00000000  cycles   3307  PASS
+stl_csr_7        id 0x0407  result 0x00000000  cycles   1282  PASS
+stl_trap_0       id 0x0500  result 0x00000000  cycles   3630  PASS
+stl_trap_1       id 0x0501  result 0x00000000  cycles   3057  PASS
+stl_irq_0        id 0x0600  result 0x00000000  cycles   5038  PASS
+stl_loadstore_0  id 0x0700  result 0x00000000  cycles   2393  PASS
+stl_branch_0     id 0x0800  result 0x00000000  cycles    749  PASS
+stl_decode_0     id 0x0900  result 0x00000000  cycles   5188  PASS
+stl_decode_1     id 0x0901  result 0x00000000  cycles   4602  PASS
+stl_decode_2     id 0x0902  result 0x00000000  cycles   5818  PASS
+stl_decode_3     id 0x0903  result 0x00000000  cycles   5941  PASS
+stl_decode_4     id 0x0904  result 0x00000000  cycles   2722  PASS
+run 4: 0 failed, 100020 cycles
+
+RESULT: PASS, 0 of 104 failed
