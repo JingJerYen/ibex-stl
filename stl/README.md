@@ -1,5 +1,7 @@
 # The software test library
 
+**English** | [繁體中文](README.zh-TW.md)
+
 Everything a system needs of this repository is in this directory. No source
 file here includes one outside it.
 

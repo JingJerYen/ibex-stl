@@ -1,6 +1,8 @@
 # ibex-stl
 
-A software self-test library (STL) for the
+**English** | [繁體中文](README.zh-TW.md)
+
+A software test library (STL) for the
 [Ibex](https://github.com/lowRISC/ibex) RISC-V core, and the setup that measures
 its diagnostic coverage. [faultgrade](https://github.com/JingJerYen/faultgrade)
 injects every stuck-at fault in simulation, on the RTL and on a gate netlist.
