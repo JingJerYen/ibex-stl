@@ -19,6 +19,9 @@ riscv64-unknown-elf-gcc -march=rv32imc_zicsr -mabi=ilp32 -mcmodel=medany \
     -Iinclude -Iconfig/small -c src/*.S
 ```
 
+clang assembles it too, from version 20 on, with
+`--target=riscv32-unknown-elf`; the signatures are the same.
+
 In the repository, `make lib` does this and makes an archive of it, with the
 headers next to it.
 

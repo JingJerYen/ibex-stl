@@ -29,6 +29,19 @@ when the analysis proves that it has no effect; none is waived by hand. The
 [doc/gate.md](doc/gate.md), the conditions in
 [doc/assumptions.md](doc/assumptions.md).
 
+What detects them, as a share of the detected faults:
+
+| | `small` | | `maxperf` | |
+| --- | ---: | ---: | ---: | ---: |
+| the library: a test returns a failure | 81,588 | 80.3 % | 104,831 | 82.2 % |
+| the trap handler: an unexpected trap | 9,969 | 9.8 % | 12,045 | 9.4 % |
+| the watchdog: no result in time | 9,178 | 9.0 % | 9,539 | 7.5 % |
+| the system: an end without a valid result | 928 | 0.9 % | 1,046 | 0.8 % |
+
+6,943 and 8,347 of the traps are bus errors. Their number depends on the memory
+map: the testbench answers every address outside its 1 MiB of RAM and its
+control block with one.
+
 ### Size and run time
 
 | configuration | core | code and constants | `.stl_far` | `.stl_data` (RAM) | parts | cycles | longest part |
@@ -122,8 +135,7 @@ faultgrade, such as `make fg CMD="gate report"` or `make fg CMD=status`.
 | `sw/` | programs for the testbench: the library's runner, its checks, start-up code |
 | `tb/` | the testbench |
 | `faultgrade/` | the fault simulation tool, a submodule; set up in `faultgrade.toml` and `rtl.f` |
-| `extra/` | optional result monitor, a block outside the core |
-| `doc/` | [library](doc/library.md), [assumptions and limits](doc/assumptions.md), [flow](doc/flow.md), [gate level](doc/gate.md), [result monitor](doc/monitor.md) |
+| `doc/` | [library](doc/library.md), [assumptions and limits](doc/assumptions.md), [flow](doc/flow.md), [gate level](doc/gate.md) |
 
 [Releases](https://github.com/JingJerYen/ibex-stl/releases) contain the library
 and the reports of its campaigns.

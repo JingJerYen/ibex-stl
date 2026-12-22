@@ -19,6 +19,8 @@ riscv64-unknown-elf-gcc -march=rv32imc_zicsr -mabi=ilp32 -mcmodel=medany \
     -Iinclude -Iconfig/small -c src/*.S
 ```
 
+clang 從 20 版起也可以，加上 `--target=riscv32-unknown-elf`；signature 不變。
+
 在本 repo 內，`make lib` 會做這件事並打包成 archive，標頭檔放在旁邊。
 
 要用在別的系統，請複製整個目錄，修改 `stl_config.h`，再重新產生 `stl_expected.h`。若核心的 config 不在清單內，只做這些可能不夠：有些測試的預期行為取決於核心具備哪些功能。

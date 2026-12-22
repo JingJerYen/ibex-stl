@@ -21,6 +21,17 @@
 
 DC = 偵測到 / 剩餘，也就是不計入 safe fault。只有在分析證明某個 fault 沒有任何影響時才會 waive，沒有任何一個是人工 waive 的。`maxperf-pmp*` 各 config 尚未跑過 gate-level campaign。細節見 [doc/zh-TW/gate.md](doc/zh-TW/gate.md)，成立的前提見 [doc/zh-TW/assumptions.md](doc/zh-TW/assumptions.md)。
 
+這些 fault 由什麼偵測到，以及各佔偵測到的 fault 的比例：
+
+| | `small` | | `maxperf` | |
+| --- | ---: | ---: | ---: | ---: |
+| 函式庫：測試回傳失敗 | 81,588 | 80.3 % | 104,831 | 82.2 % |
+| trap handler：非預期的 trap | 9,969 | 9.8 % | 12,045 | 9.4 % |
+| watchdog：時限內沒有結果 | 9,178 | 9.0 % | 9,539 | 7.5 % |
+| 系統：執行結束，但沒有有效的結果 | 928 | 0.9 % | 1,046 | 0.8 % |
+
+trap 之中分別有 6,943 與 8,347 個是 bus error，數量取決於記憶體配置：testbench 對 1 MiB RAM 與控制區塊以外的所有位址都回 bus error。
+
 ### 大小與執行時間
 
 | config | 核心 | 程式與常數 | `.stl_far` | `.stl_data`（RAM） | 段數 | cycles | 最長一段 |
@@ -95,8 +106,7 @@ make gate       # gate-level campaign 與 FMEDA workbook
 | `sw/` | 在 testbench 上執行的程式：函式庫的執行程式、檢查程式、啟動碼 |
 | `tb/` | testbench |
 | `faultgrade/` | fault 模擬工具，為 submodule；設定在 `faultgrade.toml` 與 `rtl.f` |
-| `extra/` | 選用的結果監視器（result monitor），位於核心之外的硬體區塊 |
-| `doc/` | [函式庫](doc/zh-TW/library.md)、[使用假設與限制](doc/zh-TW/assumptions.md)、[流程](doc/zh-TW/flow.md)、[gate level](doc/zh-TW/gate.md)、[結果監視器](doc/zh-TW/monitor.md) |
+| `doc/` | [函式庫](doc/zh-TW/library.md)、[使用假設與限制](doc/zh-TW/assumptions.md)、[流程](doc/zh-TW/flow.md)、[gate level](doc/zh-TW/gate.md) |
 
 [Releases](https://github.com/JingJerYen/ibex-stl/releases) 內含函式庫與其 campaign 報告。
 
