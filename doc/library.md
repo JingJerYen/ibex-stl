@@ -336,8 +336,7 @@ for everything:
 ```
 
 The rest of the library is in the first 64 KiB, where address bits 19 to 16 are
-0 (with a PMP the last kilobytes are behind it); in `.stl_far` bits
-19 to 8 are 1. Bit 20 and above are the same everywhere in this RAM, and no
+0 in every configuration; in `.stl_far` bits 19 to 8 are 1. Bit 20 and above are the same everywhere in this RAM, and no
 placement changes that.
 
 ## The tests
