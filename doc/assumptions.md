@@ -24,24 +24,6 @@ testbench can read (`abnormal`). A pass that arrives early is not counted; it
 is among the `observed` faults. How early a pass a watchdog rejects depends on
 how tight its window is, and that is the system's choice.
 
-### A monitor that checks the results, for the second set of figures
-
-The report gives a second set of figures, for a system that goes further: its
-monitor is sent the result of every part of a test and checks that each part
-reported, in order, with a pass, and in time, before it accepts the program's
-pass. This is what catches the pass that arrives early, and the program that reports a pass
-after a test has failed. Those figures assume:
-
-- The system has such a monitor, outside the core, and acts on it.
-- A fault of the core is not a fault of the monitor. The model in the
-  testbench has no faults.
-- The monitor knows the parts and their order by itself; the core does not
-  tell it what to expect.
-- Its window for the time between two reports is as tight as the one the
-  campaign used, which the report prints.
-
-`extra/stl_monitor.sv` is a block of this kind; see [monitor.md](monitor.md).
-
 ### A trap handler
 
 A trap during a test is a failure, and the handler reports it. The exception:

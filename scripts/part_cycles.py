@@ -6,9 +6,6 @@
 
 An application holds its interrupts off for as long as a part runs. With --max
 this fails if a part takes longer than that.
-
-With --monitor it prints the parameters of extra/stl_monitor.sv that say which
-parts there are.
 """
 
 import argparse
@@ -21,7 +18,6 @@ def main() -> int:
     ap.add_argument("log", help="what the fault-free simulator printed for sw/stl")
     ap.add_argument("--ids", required=True, help="header with the STL_ID_<NAME> numbers")
     ap.add_argument("--max", type=int, help="the most cycles a part may take")
-    ap.add_argument("--monitor", action="store_true", help="print parameters for the monitor")
     ap.add_argument("--list", action="store_true", help="print every part, not only the longest")
     args = ap.parse_args()
 
@@ -33,22 +29,11 @@ def main() -> int:
     # The time between two reports: the part, and the few instructions of the
     # caller around it; for the first part, the start-up code.
     cycles, before = [], 0
-    reports = re.findall(r"^FG TEST cycle=(\d+) test=(\d+)", log, re.M)
-    for at, t in reports:
+    for at, t in re.findall(r"^FG TEST cycle=(\d+) test=(\d+)", log, re.M):
         cycles.append((f"stl_{names[int(t) >> 8]}_{int(t) & 0xff}", int(at) - before))
         before = int(at)
     if not cycles:
         sys.exit(f"error: {args.log} is not the log of a run of the library")
-
-    if args.monitor:
-        # A packed array is written from its last element to the first.
-        ids = [f"32'h{int(t):04x}" for _, t in reversed(reports)]
-        rows = ",\n".join("  " + ", ".join(ids[i:i + 8]) for i in range(0, len(ids), 8))
-        between = [n for _, n in cycles]
-        print(f"// from {min(between)} to {max(between)} cycles between two reports\n"
-              f"localparam int unsigned NumTests = {len(ids)};\n"
-              f"localparam logic [NumTests-1:0][31:0] TestIds = {{\n{rows}\n}};")
-        return 0
 
     if args.list:
         for name, n in cycles:

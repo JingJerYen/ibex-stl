@@ -40,7 +40,6 @@ For the library as it is (82,582 cycles):
 | --- | --- | --- | --- |
 | all faults | 113,240 | 101,663 | 89.78 % |
 | without the 5,281 waived | 107,959 | 101,663 | 94.17 % |
-| all faults, judged by the monitor | 113,240 | 101,690 | 89.80 % |
 
 The same program in the RTL flow detects 56.52 % of 51,224 faults, and
 76.06 % of those that are not waived. The two do not contradict

@@ -147,7 +147,6 @@ lib: $(LIB_OBJS)
 #                        report. And sw/stl_interrupts, which has an interrupt
 #                        come during every part and taken after it.
 #   make cycles          how many cycles each part takes
-#   make monitor-ids     the parts, as parameters of extra/stl_monitor.sv
 EXPECTED_DIR := $(OUT)/sw/stl_expected
 GEN_EXPECTED  = $(PYTHON) scripts/gen_expected.py --sim $(GOLDEN_SIM) \
                 --vmem $(EXPECTED_DIR)/stl.vmem --ids stl/include/stl.h
@@ -157,7 +156,7 @@ GEN_EXPECTED  = $(PYTHON) scripts/gen_expected.py --sim $(GOLDEN_SIM) \
 MAX_PART_CYCLES ?= 5000
 PART_CYCLES      = $(PYTHON) scripts/part_cycles.py --ids stl/include/stl.h
 
-.PHONY: expected check-expected golden cycles monitor-ids
+.PHONY: expected check-expected golden cycles
 expected check-expected: sim
 	$(MAKE) sw PROG=stl SW_DIR=$(EXPECTED_DIR) EXTRA_CFLAGS=-DSTL_GENERATE_EXPECTED
 	$(GEN_EXPECTED) $(if $(filter check-expected,$@),--check) $(STL_CONFIG)/stl_expected.h
@@ -208,10 +207,10 @@ golden: sim
 	  done; \
 	done
 
-cycles monitor-ids: sim
+cycles: sim
 	$(MAKE) sw PROG=stl
 	@$(GOLDEN_SIM) +program=$(STL_PROGRAM) --quiet > $(OUT)/sw/stl/cycles.log
-	@$(PART_CYCLES) $(if $(filter cycles,$@),--list,--monitor) $(OUT)/sw/stl/cycles.log
+	@$(PART_CYCLES) --list $(OUT)/sw/stl/cycles.log
 
 # The fault campaigns; see doc/flow.md and doc/gate.md. faultgrade does each
 # step only if its result is not current, and writes faultgrade.log in $(OUT).

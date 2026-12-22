@@ -201,11 +201,6 @@ tests = "${STL_TESTS}"
 hang_factor = 2.0
 # Wall-clock limit for one run, in seconds.
 wall_timeout = 120
-# Every run is also judged by a model of a monitor outside the core, which
-# wants every test reported in order with result 0. Its window for the time
-# between two reports is set from the fault-free run: the shortest time there
-# times the first number, to the longest times the second.
-monitor_window = [0.5, 1.5]
 
 [fmeda]
 title = "Ibex core with the ibex-stl software test library"

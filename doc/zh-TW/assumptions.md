@@ -16,17 +16,6 @@ testbench 代替了核心實際所在的系統。函式庫與涵蓋率數字依�
 
 涵蓋率數字基於這個假設，把兩種結果算作偵測到：沒有在時限內得到結果的執行（`hang`），以及結束時沒有 testbench 能讀取的結果（`abnormal`）。提早出現的通過不算，它屬於 `observed` fault。watchdog 能拒絕多早的通過，取決於它的時間窗有多窄，這由系統決定。
 
-### 檢查結果的 monitor（第二組數字的前提）
-
-報告會提供第二組數字，適用於做得更多的系統：系統中的 monitor 會收到每個測試每一段的結果，並檢查每一段都依序、以通過的結果、在時限內回報，然後才接受程式回報的通過。這樣就能抓到提早出現的通過，以及測試失敗後程式仍回報通過的情況。這組數字假設：
-
-- 系統在核心外部有這樣的 monitor，並會依它的判定採取行動。
-- 核心的 fault 不會同時是 monitor 的 fault。testbench 中的模型沒有 fault。
-- monitor 自己知道有哪些段以及順序；不是由核心告訴它該預期什麼。
-- 它對兩次回報之間的時間窗，和 campaign 使用的一樣窄；報告會列出這個時間窗。
-
-`extra/stl_monitor.sv` 就是這樣的區塊，見 [monitor.md](monitor.md)。
-
 ### Trap handler
 
 測試期間發生 trap 就是失敗，由 handler 回報。例外是 `stl_trap`、`stl_irq`、`stl_decode` 與 `stl_pmp`，它們會刻意觸發 trap。它們執行時會把自己的 vector 寫入 `mtvec`，返回前再還原系統的 vector，所以系統的 handler 不會看到這些 trap。
