@@ -37,6 +37,13 @@
 
   .option norvc
 
+// Fold a4 into the signature. The step is a routine of this file, called with
+// a7 for the return address: written out at every place it is used, it was
+// most of the test's code.
+.macro FOLD
+  jal  a7, stl_trap_fold
+.endm
+
 #define CSR_CPUCTRLSTS 0x7c0
 
 #define MSTATUS_MIE 0x8
@@ -59,7 +66,7 @@
   \insn
 772:
   csrr a4, mstatus
-  SIG_ACC a0, a4, a1
+  FOLD
 .endm
 
 // The same with `insn` executed in user mode. The handler returns to machine
@@ -75,7 +82,7 @@
   \insn
 772:
   csrr a4, mstatus
-  SIG_ACC a0, a4, a1
+  FOLD
 .endm
 
   .section .stl_data, "aw", @nobits
@@ -99,16 +106,16 @@ stl_trap_vectors:
 
 stl_trap_exception:
   csrr a4, mcause
-  SIG_ACC a0, a4, a1
+  FOLD
   csrr a4, mtval
-  SIG_ACC a0, a4, a1
+  FOLD
   csrr a4, mepc
   sub  a4, a4, t3                  // 0: the trap is where it was expected
-  SIG_ACC a0, a4, a1
+  FOLD
   csrr a4, mstatus
-  SIG_ACC a0, a4, a1
+  FOLD
   csrr a4, CSR_CPUCTRLSTS
-  SIG_ACC a0, a4, a1
+  FOLD
   csrw mepc, t4
   li   a5, MSTATUS_MPP
   csrs mstatus, a5                 // back to machine mode
@@ -155,7 +162,7 @@ stl_trap_begin:
 // And what it ends with. Returns to t0.
 stl_trap_end:
   csrr a4, mstatus
-  SIG_ACC a0, a4, a1
+  FOLD
 
   // The test's own mstatus may have interrupts on by now. The caller has them
   // off, and must not get one in the moment mie is back and mstatus is not.
@@ -229,13 +236,13 @@ STL_PART_BEGIN(TRAP, trap, 0)
   TRAP csrrci a4, mhartid, 1
   TRAP csrw cycle, a5
   csrrs  a4, mvendorid, zero
-  SIG_ACC a0, a4, a1
+  FOLD
   csrrc  a4, marchid, zero
-  SIG_ACC a0, a4, a1
+  FOLD
   csrrsi a4, mimpid, 0
-  SIG_ACC a0, a4, a1
+  FOLD
   csrrci a4, mhartid, 0
-  SIG_ACC a0, a4, a1
+  FOLD
 
   // ---------------------------------------------------------------------
   // User mode
@@ -276,7 +283,7 @@ STL_PART_BEGIN(TRAP, trap, 0)
   mret
 1:
   xori a4, a3, -1
-  SIG_ACC a0, a4, a1
+  FOLD
   la   t3, 3f
 3:
   ecall
@@ -335,7 +342,7 @@ STL_PART_END(TRAP, trap, 0)
   TRAP .2byte 0xba52, 0x0001       // cm.pop {ra, s0}, 16
   TRAP .2byte 0xbe62, 0x0001       // cm.popret {ra, s0-s1}, 16
   sub  a4, sp, a3
-  SIG_ACC a0, a4, a1
+  FOLD
   addi sp, a6, 0
 #endif
   // an instruction fetch: the trap is at the address itself
@@ -359,3 +366,9 @@ STL_PART_BEGIN(TRAP, trap, 1)
   jal  t0, stl_trap_end
 STL_PART_END(TRAP, trap, 1)
 #endif
+
+  .section .text
+  .balign 4
+stl_trap_fold:
+  SIG_ACC a0, a4, a1
+  jr   a7

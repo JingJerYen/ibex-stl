@@ -33,17 +33,24 @@
 
   .option norvc
 
+// Fold a4 into the signature. The step is a routine of this file, called with
+// a7 for the return address: written out at every place it is used, it was
+// most of the test's code.
+.macro FOLD
+  jal  a7, stl_loadstore_fold
+.endm
+
 #define WORDS 8
 
 // Fold the first three words of the block: where a store went, and where it
 // did not.
 .macro FOLD_BLOCK
   lw   a4, 0(a5)
-  SIG_ACC a0, a4, a1
+  FOLD
   lw   a4, 4(a5)
-  SIG_ACC a0, a4, a1
+  FOLD
   lw   a4, 8(a5)
-  SIG_ACC a0, a4, a1
+  FOLD
 .endm
 
 // Fill the first three words with a background.
@@ -68,7 +75,7 @@
 .macro LOAD_AT_OFFSETS insn
   .irp offset, 4, 5, 6, 7
   \insn a4, \offset(a5)
-  SIG_ACC a0, a4, a1
+  FOLD
   .endr
 .endm
 
@@ -101,9 +108,9 @@ STL_PART_BEGIN(LOADSTORE, loadstore, 0)
   not  a2, a3
   sw   a2, 4(a5)                   // the bus does not keep the value by itself
   lw   a4, 0(a5)
-  SIG_ACC a0, a4, a1
+  FOLD
   lw   a4, 4(a5)
-  SIG_ACC a0, a4, a1
+  FOLD
   .endr
 
   // Each word of the block gets a value of its own, written upwards and read
@@ -122,7 +129,7 @@ STL_PART_BEGIN(LOADSTORE, loadstore, 0)
 2:
   addi t0, t0, -4
   lw   a4, 0(t0)
-  SIG_ACC a0, a4, a1
+  FOLD
   addi t1, t1, -1
   bnez t1, 2b
 
@@ -176,9 +183,9 @@ STL_PART_BEGIN(LOADSTORE, loadstore, 0)
   sub  t0, t0, t1                  // so that offset(t0) is the second word
   sw   a3, \offset(t0)
   lw   a4, \offset(t0)
-  SIG_ACC a0, a4, a1
+  FOLD
   lbu  a4, \offset(t0)
-  SIG_ACC a0, a4, a1
+  FOLD
   lw   t0, \offset(t0)             // base and destination are the same register
   SIG_ACC a0, t0, a1
   .endr
@@ -198,7 +205,7 @@ STL_PART_BEGIN(LOADSTORE, loadstore, 0)
   c.lw a2, 28(a5)
   c.lw a3, 0(a5)
   .option pop
-  SIG_ACC a0, a4, a1
+  FOLD
   SIG_ACC a0, a2, a1
   SIG_ACC a0, a3, a1
 
@@ -215,7 +222,7 @@ STL_PART_BEGIN(LOADSTORE, loadstore, 0)
   c.lwsp t2, 24(sp)
   .option pop
   addi sp, t0, 0
-  SIG_ACC a0, a4, a1
+  FOLD
   SIG_ACC a0, t1, a1
   SIG_ACC a0, t2, a1
 
@@ -230,14 +237,14 @@ STL_PART_BEGIN(LOADSTORE, loadstore, 0)
   \store a3, \offset(\base)
   .option pop
   lw   a4, 4(a5)
-  SIG_ACC a0, a4, a1
+  FOLD
   not  a4, a3
   sw   a4, 4(a5)
   .option push
   .option rvc
   \load a4, \offset(\base)
   .option pop
-  SIG_ACC a0, a4, a1
+  FOLD
 .endm
   .irp offset, 32, 64, 96, 124
   C_OFFSET a2, c.sw, c.lw, \offset
@@ -253,20 +260,26 @@ STL_PART_BEGIN(LOADSTORE, loadstore, 0)
   la   t0, stl_loadstore_far
   .irp offset, 0, 4, 8, 12
   lw   a4, \offset(t0)
-  SIG_ACC a0, a4, a1
+  FOLD
   .endr
   lhu  a4, 6(t0)
-  SIG_ACC a0, a4, a1
+  FOLD
   lbu  a4, 13(t0)
-  SIG_ACC a0, a4, a1
+  FOLD
   // and across a word boundary: the address of the second half
   .irp offset, 1, 7, 10
   lw   a4, \offset(t0)
-  SIG_ACC a0, a4, a1
+  FOLD
   .endr
   lhu  a4, 3(t0)
-  SIG_ACC a0, a4, a1
+  FOLD
   lh   a4, 11(t0)
-  SIG_ACC a0, a4, a1
+  FOLD
 
 STL_PART_END(LOADSTORE, loadstore, 0)
+
+  .section .text
+  .balign 4
+stl_loadstore_fold:
+  SIG_ACC a0, a4, a1
+  jr   a7
