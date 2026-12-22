@@ -27,13 +27,23 @@
 // of the MISR for the two reads: the first value is in the signature before
 // the step and the second after it, so the same wrong value from both ports
 // does not cancel itself (x * e + e is 0 only for e = 0).
-.macro RF_READ reg, sig, t0, t1
+//
+// The step is a routine, one for each half of the test since each has working
+// registers of its own. `link` takes the return address; it is one of them.
+.macro RF_READ reg, sig, link, step
   xor  \sig, \reg, \sig     // read as rs1
-  srai \t1, \sig, 31       // one step of the MISR of SIG_ACC
-  andi \t1, \t1, 0xaf
-  slli \sig, \sig, 1
-  xor  \sig, \sig, \t1
+  jal  \link, \step
   xor  \sig, \sig, \reg     // read as rs2
+.endm
+
+// One step of the MISR of SIG_ACC, without a value.
+.macro RF_STEP name, sig, link, tmp
+\name:
+  srai \tmp, \sig, 31
+  andi \tmp, \tmp, 0xaf
+  slli \sig, \sig, 1
+  xor  \sig, \sig, \tmp
+  jr   \link
 .endm
 
   .section .stl_data, "aw", @nobits
@@ -67,7 +77,7 @@ STL_PART_BEGIN(REGFILE, regfile, 0)
   li   a3, -1
   add  zero, zero, a3
   addi zero, a3, 0
-  RF_READ zero, a0, a1, a2
+  RF_READ zero, a0, a1, stl_regfile_step_upper
 
   // Upper half, x16-x31. Signature in a0.
 #define RUT_UP   x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, x31
@@ -76,6 +86,7 @@ STL_PART_BEGIN(REGFILE, regfile, 0)
 #define T0  a1
 #define T1  a2
 #define PAT a3
+#define STEP stl_regfile_step_upper
 #include "stl_regfile_march.inc"
 #undef RUT_UP
 #undef RUT_DOWN
@@ -83,6 +94,7 @@ STL_PART_BEGIN(REGFILE, regfile, 0)
 #undef T0
 #undef T1
 #undef PAT
+#undef STEP
 
   // Lower half, x1-x15. Signature moves to x28.
   addi x28, a0, 0
@@ -92,6 +104,7 @@ STL_PART_BEGIN(REGFILE, regfile, 0)
 #define T0  x29
 #define T1  x30
 #define PAT x31
+#define STEP stl_regfile_step_lower
 #include "stl_regfile_march.inc"
 
   la   x29, stl_regfile_save
@@ -113,3 +126,6 @@ STL_PART_BEGIN(REGFILE, regfile, 0)
   lw   s11, 60(x29)
   addi a0, x28, 0
 STL_PART_END(REGFILE, regfile, 0)
+
+  RF_STEP stl_regfile_step_upper, a0, a1, a2
+  RF_STEP stl_regfile_step_lower, x28, x29, x30

@@ -5,7 +5,8 @@
 // One half of the register file test. Included twice by stl_regfile.S, with:
 //   RUT_UP, RUT_DOWN   the registers under test, in ascending and descending order
 //   SIG                signature register
-//   T0, T1, PAT        working registers
+//   T0, T1, PAT        working registers; T0 is the link register of STEP
+//   STEP               the routine with a step of the signature
 // None of the working registers may be under test.
 
   li   PAT, -1
@@ -16,27 +17,27 @@
   .endr
 
   .irp r, RUT_UP
-  RF_READ \r, SIG, T0, T1
+  RF_READ \r, SIG, T0, STEP
   add  \r, zero, PAT
   .endr
 
   .irp r, RUT_UP
-  RF_READ \r, SIG, T0, T1
+  RF_READ \r, SIG, T0, STEP
   add  \r, zero, zero
   .endr
 
   .irp r, RUT_DOWN
-  RF_READ \r, SIG, T0, T1
+  RF_READ \r, SIG, T0, STEP
   add  \r, zero, PAT
   .endr
 
   .irp r, RUT_DOWN
-  RF_READ \r, SIG, T0, T1
+  RF_READ \r, SIG, T0, STEP
   add  \r, zero, zero
   .endr
 
   .irp r, RUT_UP
-  RF_READ \r, SIG, T0, T1
+  RF_READ \r, SIG, T0, STEP
   .endr
 
   // A value of its own in every register, then its complement: a read mux
@@ -49,7 +50,7 @@
   .endr
 
   .irp r, RUT_UP
-  RF_READ \r, SIG, T0, T1
+  RF_READ \r, SIG, T0, STEP
   .endr
 
   .irp r, RUT_UP
@@ -57,5 +58,5 @@
   .endr
 
   .irp r, RUT_DOWN
-  RF_READ \r, SIG, T0, T1
+  RF_READ \r, SIG, T0, STEP
   .endr
