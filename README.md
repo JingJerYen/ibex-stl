@@ -18,8 +18,8 @@ Stuck-at faults on the pins of a generic Yosys gate netlist:
 
 | configuration | faults | safe (waived) | remaining | detected | DC |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `small` | 113,240 | 5,281 | 107,959 | 101,765 | **94.26 %** |
-| `maxperf` | 140,688 | 4,656 | 136,032 | 127,701 | **93.88 %** |
+| `small` | 113,240 | 5,281 | 107,959 | 101,663 | **94.17 %** |
+| `maxperf` | 140,688 | 4,656 | 136,032 | 127,461 | **93.70 %** |
 
 DC = detected / remaining, so safe faults are excluded. A fault is waived only
 when the analysis proves that it has no effect; none is waived by hand. The
@@ -31,11 +31,11 @@ when the analysis proves that it has no effect; none is waived by hand. The
 
 | configuration | core | code and constants | `.stl_far` | `.stl_data` (RAM) | parts | cycles | longest part |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `small` | RV32IMC | 45,796 | 184 | 200 | 45 | 162,305 | 4,706 |
-| `maxperf` | + Zcb, Zcmp, write-back stage, branch target ALU, single-cycle multiplier | 54,160 | 184 | 368 | 53 | 177,580 | 4,531 |
-| `maxperf-pmp` | + PMP, 16 entries | 73,360 | 192 | 504 | 99 | 355,124 | 4,841 |
-| `maxperf-pmp-bmbalanced` | + Zba, Zbb, Zbs | 76,764 | 192 | 504 | 105 | 373,944 | 4,841 |
-| `maxperf-pmp-bmfull` | + Zbc, Zbkb, Zbkx | 76,764 | 192 | 504 | 105 | 379,764 | 4,841 |
+| `small` | RV32IMC | 44,260 | 184 | 200 | 26 | 82,582 | 4,706 |
+| `maxperf` | + Zcb, Zcmp, write-back stage, branch target ALU, single-cycle multiplier | 52,624 | 184 | 368 | 34 | 104,689 | 4,531 |
+| `maxperf-pmp` | + PMP, 16 entries | 71,824 | 192 | 504 | 80 | 282,761 | 4,841 |
+| `maxperf-pmp-bmbalanced` | + Zba, Zbb, Zbs | 75,228 | 192 | 504 | 86 | 300,525 | 4,841 |
+| `maxperf-pmp-bmfull` | + Zbc, Zbkb, Zbkx | 75,228 | 192 | 504 | 86 | 306,345 | 4,841 |
 
 Sizes in bytes, for the library alone. Cycles are for all tests on a fault-free
 core, with a memory that never waits; the longest part is how long an interrupt
@@ -52,7 +52,7 @@ function that depends on no other, takes at most 5,000 cycles, and returns
 ```c
 #include "stl.h"
 
-if (stl_run(stl_alu_3, STL_FLOW_STEP(STL_PART(ALU, 3))) != STL_PASS) {
+if (stl_run(stl_csr_3, STL_FLOW_STEP(STL_PART(CSR, 3))) != STL_PASS) {
   /* the core is faulty */
 }
 ```
